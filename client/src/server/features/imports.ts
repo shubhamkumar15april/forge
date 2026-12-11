@@ -5,6 +5,7 @@ import { conflict, invalid, missing, Problem } from "../api/problem";
 import { identify, type Context, type Route } from "../api/context";
 import { integer, json } from "../api/input";
 import { idempotent } from "../services/idempotency";
+import { createSupabaseFetch } from "../platform/supabase-fetch";
 
 const fileLimit = 5 * 1024 * 1024;
 const wireLimit = fileLimit + 65536;
@@ -40,8 +41,14 @@ async function previewImport(context: Context) {
   });
   let upstream: Response;
   try {
-    const request: RequestInit & { duplex: "half" } = { method: "POST", headers, body, duplex: "half", redirect: "error" };
-    upstream = await fetch(new URL("/functions/v1/forge-csv-preview", endpoint), request);
+    const request: RequestInit & { duplex: "half" } = {
+      method: "POST",
+      headers,
+      body,
+      duplex: "half",
+      redirect: "error",
+    };
+    upstream = await createSupabaseFetch(25000)(new URL("/functions/v1/forge-csv-preview", endpoint), request);
   } catch {
     if (exceeded) invalid("CSV exceeds 5 MiB limit.");
     throw new Problem(503, "service-unavailable", "CSV validation is temporarily unavailable.");

@@ -27,6 +27,8 @@ export function AccountSecurityPanels() {
   const [totpCode, setTotpCode] = useState("");
   const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [mfaError, setMfaError] = useState<string | null>(null);
+  const [mfaBusy, setMfaBusy] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
 
   useEffect(() => {
     if (demo || !authenticated) return;
@@ -64,7 +66,9 @@ export function AccountSecurityPanels() {
   };
 
   const handleSetupMfa = async () => {
+    if (mfaBusy) return;
     setMfaError(null);
+    setMfaBusy(true);
     try {
       const { data } = await apiFetch<{ secretBase32: string; otpauthUri: string }>("/api/v1/auth/mfa/setup", {
         method: "POST",
@@ -73,12 +77,16 @@ export function AccountSecurityPanels() {
       setMfaSecret(data);
     } catch (err) {
       setMfaError(err instanceof ApiProblemError ? err.message : "Failed to start MFA setup.");
+    } finally {
+      setMfaBusy(false);
     }
   };
 
   const handleVerifyMfa = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (mfaBusy) return;
     setMfaError(null);
+    setMfaBusy(true);
     try {
       const { data } = await apiFetch<{ enabled: boolean; recoveryCodes: string[]; csrfToken: string }>(
         "/api/v1/auth/mfa/verify",
@@ -96,6 +104,8 @@ export function AccountSecurityPanels() {
       await refreshSession();
     } catch (err) {
       setMfaError(err instanceof ApiProblemError ? err.message : "Invalid TOTP verification code.");
+    } finally {
+      setMfaBusy(false);
     }
   };
 
@@ -124,8 +134,14 @@ export function AccountSecurityPanels() {
           <Button
             type="button"
             variant="secondary"
+            loading={signingOut}
             onClick={async () => {
-              await logout();
+              setSigningOut(true);
+              try {
+                await logout();
+              } finally {
+                setSigningOut(false);
+              }
             }}
           >
             Sign out of current session

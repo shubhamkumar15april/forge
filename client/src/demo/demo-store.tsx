@@ -2,6 +2,7 @@
 
 import React, { createContext, useCallback, useContext, useMemo, useState } from "react";
 import { createInitialDemoState } from "./demo-fixtures";
+import { isDemoMode } from "@/lib/data/mode";
 import type {
   DemoBooking,
   DemoClass,
@@ -125,7 +126,37 @@ interface DemoContextValue {
 const DemoStoreContext = createContext<DemoContextValue | null>(null);
 const DEMO_STORAGE_KEY = "forge.demo.state.v1";
 
+const EMPTY_SERVER_STATE: DemoState = {
+  todayGymDay: new Date().toISOString().slice(0, 10),
+  activeRole: "owner",
+  branch: {
+    id: "",
+    name: "",
+    timeZone: "UTC",
+    currency: "INR",
+    defaultCountryCode: "+91",
+    financialYearStartMonth: 4,
+  },
+  members: [],
+  trainers: [],
+  trainerAssignments: [],
+  plans: [],
+  memberships: [],
+  membershipEvents: [],
+  freezes: [],
+  invoices: [],
+  payments: [],
+  allocations: [],
+  refunds: [],
+  attendance: [],
+  classes: [],
+  bookings: [],
+  invoiceSeq: 0,
+  memberSeq: 0,
+};
+
 function loadInitialDemoState(): DemoState {
+  if (!isDemoMode()) return EMPTY_SERVER_STATE;
   if (typeof window !== "undefined") {
     try {
       const raw = window.sessionStorage.getItem(DEMO_STORAGE_KEY);
@@ -140,10 +171,12 @@ function loadInitialDemoState(): DemoState {
 }
 
 export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
-  const [state, setState] = useState<DemoState>(() => createInitialDemoState());
+  const demoEnabled = isDemoMode();
+  const [state, setState] = useState<DemoState>(() => (demoEnabled ? createInitialDemoState() : EMPTY_SERVER_STATE));
   const [hydrated, setHydrated] = useState(false);
 
   React.useEffect(() => {
+    if (!demoEnabled) return;
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
@@ -153,19 +186,20 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     return () => {
       active = false;
     };
-  }, []);
+  }, [demoEnabled]);
 
   React.useEffect(() => {
-    if (hydrated && typeof window !== "undefined") {
+    if (demoEnabled && hydrated && typeof window !== "undefined") {
       try {
         window.sessionStorage.setItem(DEMO_STORAGE_KEY, JSON.stringify(state));
       } catch {
         // Ignore storage quota errors in demo
       }
     }
-  }, [state, hydrated]);
+  }, [demoEnabled, state, hydrated]);
 
   const resetDemo = useCallback(() => {
+    if (!demoEnabled) return;
     const fresh = createInitialDemoState();
     if (typeof window !== "undefined") {
       try {
@@ -175,7 +209,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       }
     }
     setState(fresh);
-  }, []);
+  }, [demoEnabled]);
 
   const setActiveRole = useCallback((role: Role) => {
     setState((prev) => ({ ...prev, activeRole: role }));

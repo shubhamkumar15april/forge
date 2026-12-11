@@ -3,6 +3,7 @@
 import React from "react";
 import { ArrowDown, ArrowUp } from "lucide-react";
 import { isDemoMode } from "@/lib/data/mode";
+import { useDemoStore } from "@/demo/demo-store";
 import { useSession } from "@/lib/auth/session-context";
 import {
   ALL_DASHBOARD_KPIS,
@@ -26,13 +27,16 @@ export function DeskLayoutControls({
   idPrefix = "desk",
 }: DeskLayoutControlsProps) {
   const demo = isDemoMode();
+  const { state: demoState } = useDemoStore();
   const { user } = useSession();
-  const role = user?.role ?? null;
-  const isOwnerOrManager = demo || role === "owner" || role === "manager";
+  const role = demo ? demoState.activeRole : (user?.role ?? null);
+  const isOwnerOrManager = role === "owner" || role === "manager";
   const { prefs, updatePrefs, applyRolePreset } = useCustomization();
 
   const roleAllowedQuickActions = ALL_QUICK_ACTIONS.filter((a) => {
-    if (demo) return a.href !== "/members/import";
+    if (demo && (a.href === "/members/import" || a.href === "/leads" || a.href === "/accounts" || a.href === "/reports")) {
+      return false;
+    }
     if (!isOwnerOrManager && (a.href === "/accounts" || a.href === "/reports" || a.href === "/members/import")) {
       return false;
     }

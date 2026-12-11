@@ -756,6 +756,60 @@
             "description": "OK"
           }
         }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "DeleteMember",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DeleteMemberRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/delete-check": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "CheckMemberDeleteEligibility",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
       }
     },
     "/api/v1/members/{id}/history": {
@@ -3013,6 +3067,79 @@
           }
         }
       }
+    },
+    "/api/v1/integrations/biometrics": {
+      "get": { "tags": ["Forge.Api"], "operationId": "GetBiometricState", "responses": { "200": { "description": "OK" } } },
+      "put": { "tags": ["Forge.Api"], "operationId": "UpsertBiometricConnector", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/devices/sync": {
+      "post": { "tags": ["Forge.Api"], "operationId": "SyncBiometricDevices", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/devices/{serial}/sync-time": {
+      "post": { "tags": ["Forge.Api"], "operationId": "SyncBiometricDeviceTime", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/devices/{serial}/pull-logs": {
+      "post": { "tags": ["Forge.Api"], "operationId": "PullBiometricDeviceLogs", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/devices/{serial}/revoke": {
+      "post": { "tags": ["Forge.Api"], "operationId": "RevokeBiometricDevice", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/devices/{serial}/reinstate": {
+      "post": { "tags": ["Forge.Api"], "operationId": "ReinstateBiometricDevice", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/reconcile-all": {
+      "post": { "tags": ["Forge.Api"], "operationId": "ReconcileAllBiometricMappings", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/commands": {
+      "get": { "tags": ["Forge.Api"], "operationId": "ListBiometricCommands", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/mappings": {
+      "get": { "tags": ["Forge.Api"], "operationId": "ListBiometricMappings", "responses": { "200": { "description": "OK" } } },
+      "post": { "tags": ["Forge.Api"], "operationId": "CreateBiometricMapping", "responses": { "201": { "description": "Created" } } }
+    },
+    "/api/v1/integrations/biometrics/mappings/{id}": {
+      "delete": { "tags": ["Forge.Api"], "operationId": "DeleteBiometricMapping", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/mappings/{id}/resync": {
+      "post": { "tags": ["Forge.Api"], "operationId": "ResyncBiometricMapping", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/device-users": {
+      "post": { "tags": ["Forge.Api"], "operationId": "LookupBiometricDeviceUsers", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/punches": {
+      "get": { "tags": ["Forge.Api"], "operationId": "ListBiometricPunches", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/punches/ingest": {
+      "post": { "tags": ["Forge.Api"], "operationId": "IngestBiometricPunches", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/biometrics/punches/{id}/resolve": {
+      "post": { "tags": ["Forge.Api"], "operationId": "ResolveBiometricPunch", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/providers": {
+      "get": { "tags": ["Forge.Api"], "operationId": "ListProviders", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/providers/{category}": {
+      "put": { "tags": ["Forge.Api"], "operationId": "UpsertProvider", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/members/{id}/messaging-consent": {
+      "get": { "tags": ["Forge.Api"], "operationId": "GetMemberMessagingConsent", "responses": { "200": { "description": "OK" } } },
+      "put": { "tags": ["Forge.Api"], "operationId": "UpdateMemberMessagingConsent", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/reminders": {
+      "get": { "tags": ["Forge.Api"], "operationId": "ListReminders", "responses": { "200": { "description": "OK" } } },
+      "post": { "tags": ["Forge.Api"], "operationId": "EnqueueReminder", "responses": { "201": { "description": "Created" } } }
+    },
+    "/api/v1/integrations/reminders/dispatch": {
+      "post": { "tags": ["Forge.Api"], "operationId": "DispatchDueReminders", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/webhooks/payments/{branchId}": {
+      "post": { "tags": ["Forge.Api"], "operationId": "ReceivePaymentWebhook", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/payments/webhooks": {
+      "get": { "tags": ["Forge.Api"], "operationId": "ListPaymentWebhooks", "responses": { "200": { "description": "OK" } } }
+    },
+    "/api/v1/integrations/accounting/export": {
+      "get": { "tags": ["Forge.Api"], "operationId": "ExportAccountingJournal", "responses": { "200": { "description": "OK" } } }
     }
   },
   "components": {
@@ -3034,11 +3161,41 @@
       },
       "AnonymizeMemberRequest": {
         "required": [
-          "reason"
+          "reason",
+          "currentPassword"
         ],
         "type": "object",
         "properties": {
           "reason": {
+            "type": "string"
+          },
+          "currentPassword": {
+            "type": "string"
+          },
+          "totpCode": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DeleteMemberRequest": {
+        "required": [
+          "reason",
+          "confirmationText",
+          "currentPassword"
+        ],
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string"
+          },
+          "confirmationText": {
+            "type": "string"
+          },
+          "currentPassword": {
+            "type": "string"
+          },
+          "totpCode": {
             "type": "string"
           }
         },

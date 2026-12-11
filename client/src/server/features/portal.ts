@@ -72,6 +72,7 @@ async function publishWorkout(context: Context) {
 
 async function grantConsent(context: Context) {
   const a = identify(context);
+  if (a.role === "trainer") forbidden("Only the member may grant health consent.");
   const input = await json(context);
   const purpose = optional(input.purpose, "purpose", 64) ?? "assessments";
   const evidenceNote = string(input.evidenceNote, "evidenceNote", 500);
@@ -89,6 +90,7 @@ async function grantConsent(context: Context) {
 
 async function withdrawConsent(context: Context) {
   const a = identify(context);
+  if (a.role === "trainer") forbidden("Only the member may withdraw health consent.");
   return context.db.transaction(async () => {
     const item = await context.db.one<{ member_id: string; id: string }>(
       "SELECT id,member_id FROM forge.consents WHERE id=$1 AND branch_id=$2", [context.params.id, a.branchId]);

@@ -127,9 +127,9 @@ function ThemeColorField({
 
 function ThemePreview() {
   return (
-    <figure className="min-w-0">
+    <figure aria-hidden="true" className="min-w-0">
       <figcaption className="mb-2 text-xs font-semibold">Live preview</figcaption>
-      <div aria-hidden="true" className="grid min-h-36 grid-cols-[42px_minmax(0,1fr)] overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-canvas)] [background-image:var(--glass-backdrop)]">
+      <div className="grid min-h-36 grid-cols-[42px_minmax(0,1fr)] overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-canvas)] [background-image:var(--glass-backdrop)]">
         <div className="glass-navigation flex flex-col items-center gap-3 border-r border-[var(--color-border)] py-3 text-[var(--color-text-secondary)]">
           <span className="grid size-7 place-items-center rounded-lg bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
             <LayoutGrid className="size-3.5" />
@@ -154,29 +154,55 @@ function ThemePreview() {
   );
 }
 
+function blendHex(foregroundHex: string, backgroundHex: string, alpha: number): string {
+  const ratio = Math.min(1, Math.max(0, alpha));
+  const channels = [1, 3, 5].map((offset) => {
+    const fg = Number.parseInt(foregroundHex.slice(offset, offset + 2), 16);
+    const bg = Number.parseInt(backgroundHex.slice(offset, offset + 2), 16);
+    return Math.round(fg * ratio + bg * (1 - ratio))
+      .toString(16)
+      .padStart(2, "0");
+  });
+  return `#${channels.join("").toUpperCase()}`;
+}
+
 export function ThemeControls() {
   const { mode, resolved, setMode } = useTheme();
   const { prefs, updatePrefs } = useCustomization();
+  const [resetEpoch, setResetEpoch] = useState(0);
   const appearance = prefs.theme[resolved];
   const prefersSolid = useSyncExternalStore(subscribeTransparency, readReducedTransparency, () => false);
   const transparency = appearance.transparency ?? (prefersSolid ? 0 : DEFAULT_GLASS_TRANSPARENCY);
   const overrides = resolveThemeOverrides(prefs.accentPreset, resolved, appearance.colors);
   const getColor = (key: ThemeColor) => overrides[key] ?? defaultThemeColor(key, resolved);
   const canReset = Object.keys(appearance.colors).length > 0 || appearance.transparency !== undefined;
-  const contrastPairs: [ThemeColor, ThemeColor][] = [
-    ["text-primary", "bg-surface"],
-    ["text-primary", "bg-canvas"],
-    ["text-primary", "bg-sidebar"],
-    ["text-secondary", "bg-surface"],
-    ["accent-ink", "accent"],
-    ["danger-ink", "danger-solid"],
-    ["success-text", "success-bg"],
-    ["warning-text", "warning-bg"],
-    ["danger-text", "danger-bg"],
-    ["info-text", "info-bg"],
+  const surfaceAlpha = 1 - (transparency / 100) * 0.67;
+  const sidebarAlpha = 1 - (transparency / 100) * 0.55;
+  const surfaceOverPrimary = blendHex(getColor("bg-surface"), getColor("backdrop-primary"), surfaceAlpha);
+  const surfaceOverSecondary = blendHex(getColor("bg-surface"), getColor("backdrop-secondary"), surfaceAlpha);
+  const surfaceOverCanvas = blendHex(getColor("bg-surface"), getColor("bg-canvas"), surfaceAlpha);
+  const sidebarOverPrimary = blendHex(getColor("bg-sidebar"), getColor("backdrop-primary"), sidebarAlpha);
+  const contrastPairs: [string, string][] = [
+    [getColor("text-primary"), surfaceOverCanvas],
+    [getColor("text-primary"), surfaceOverPrimary],
+    [getColor("text-primary"), surfaceOverSecondary],
+    [getColor("text-primary"), getColor("bg-canvas")],
+    [getColor("text-primary"), sidebarOverPrimary],
+    [getColor("text-secondary"), surfaceOverCanvas],
+    [getColor("text-secondary"), surfaceOverPrimary],
+    [getColor("text-secondary"), surfaceOverSecondary],
+    [getColor("text-secondary"), getColor("bg-subtle")],
+    [getColor("accent-text"), surfaceOverCanvas],
+    [getColor("accent-text"), getColor("bg-subtle")],
+    [getColor("accent-ink"), getColor("accent")],
+    [getColor("danger-ink"), getColor("danger-solid")],
+    [getColor("success-text"), getColor("success-bg")],
+    [getColor("warning-text"), getColor("warning-bg")],
+    [getColor("danger-text"), getColor("danger-bg")],
+    [getColor("info-text"), getColor("info-bg")],
   ];
   const lowContrast = canReset && contrastPairs.some(([text, background]) =>
-    colorContrast(getColor(text), getColor(background)) < 4.5,
+    colorContrast(text, background) < 4.5,
   );
 
   const updateAppearance = (update: (current: ThemeAppearance) => ThemeAppearance) =>
@@ -197,7 +223,10 @@ export function ThemeControls() {
         <button
           type="button"
           disabled={!canReset}
-          onClick={() => updateAppearance(() => createDefaultThemeAppearance()[resolved])}
+          onClick={() => {
+            setResetEpoch((n) => n + 1);
+            updateAppearance(() => createDefaultThemeAppearance()[resolved]);
+          }}
           className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)] disabled:opacity-40 disabled:hover:bg-transparent"
         >
           <RotateCcw className="size-3.5" aria-hidden="true" />
@@ -300,7 +329,7 @@ export function ThemeControls() {
             <div className="grid gap-3 border-t border-[var(--color-border)] p-3 sm:grid-cols-2 xl:grid-cols-3">
               {(Object.keys(colors) as ThemeColor[]).map((key) => (
                 <ThemeColorField
-                  key={`${resolved}-${key}`}
+                  key={`${resolved}-${key}-${resetEpoch}`}
                   color={key}
                   value={getColor(key)}
                   customized={appearance.colors[key] !== undefined}

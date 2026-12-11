@@ -8,13 +8,15 @@ export function object(value: unknown): Data {
   return value as Data;
 }
 
-export async function json(context: Context): Promise<Data> {
-  const lengthLimit = 1024 * 1024;
-  if (Number(context.request.headers.get("content-length")) > lengthLimit) {
-    throw new Problem(413, "payload-too-large", "Request exceeds 1 MiB.");
+export async function readBoundedText(
+  request: Pick<Request, "headers" | "body">,
+  maxBytes = 262_144,
+): Promise<string> {
+  if (Number(request.headers.get("content-length")) > maxBytes) {
+    throw new Problem(413, "payload-too-large", `Request exceeds ${Math.floor(maxBytes / 1024)} KB limit.`);
   }
-  const reader = context.request.body?.getReader();
-  if (!reader) invalid("A JSON body is required.");
+  const reader = request.body?.getReader();
+  if (!reader) return "";
   const decoder = new TextDecoder("utf-8", { fatal: true });
   let payload = "";
   let bytes = 0;
@@ -23,19 +25,76 @@ export async function json(context: Context): Promise<Data> {
       const { done, value } = await reader.read();
       if (done) break;
       bytes += value.byteLength;
-      if (bytes > lengthLimit) {
+      if (bytes > maxBytes) {
         await reader.cancel();
-        throw new Problem(413, "payload-too-large", "Request exceeds 1 MiB.");
+        throw new Problem(413, "payload-too-large", `Request exceeds ${Math.floor(maxBytes / 1024)} KB limit.`);
       }
       payload += decoder.decode(value, { stream: true });
     }
-    return object(JSON.parse(payload + decoder.decode()));
-  } catch (error) {
-    if (error instanceof Problem) throw error;
-    throw new Problem(400, "validation-error", "Malformed JSON body.");
+    return payload + decoder.decode();
   } finally {
     reader.releaseLock();
   }
+}
+
+function checkJsonComplexity(root: unknown, maxDepth = 16, maxNodes = 2500): void {
+  let nodes = 0;
+  const stack: Array<{ value: unknown; depth: number }> = [{ value: root, depth: 0 }];
+  while (stack.length > 0) {
+    const current = stack.pop()!;
+    nodes += 1;
+    if (nodes > maxNodes || current.depth > maxDepth) {
+      invalid("JSON payload exceeds permitted nesting depth or node count.");
+    }
+    const val = current.value;
+    if (Array.isArray(val)) {
+      for (const item of val) stack.push({ value: item, depth: current.depth + 1 });
+    } else if (val && typeof val === "object") {
+      for (const key of Object.keys(val)) {
+        stack.push({ value: (val as Record<string, unknown>)[key], depth: current.depth + 1 });
+      }
+    }
+  }
+}
+
+export async function json(context: Context, maxBytes = 262_144): Promise<Data> {
+  const contentType = context.request.headers.get("content-type")?.trim().toLowerCase() ?? "";
+  if (contentType && !contentType.includes("application/json")) {
+    throw new Problem(415, "unsupported-media-type", "Request Content-Type must be application/json.");
+  }
+  if (!context.request.body) invalid("A JSON body is required.");
+  let raw: string;
+  try {
+    raw = await readBoundedText(context.request, maxBytes);
+  } catch (error) {
+    if (error instanceof Problem) throw error;
+    throw new Problem(400, "validation-error", "Malformed JSON body.");
+  }
+  if (!raw.trim()) invalid("A JSON body is required.");
+  try {
+    const parsed = JSON.parse(raw, (key, value: unknown) => {
+      if (["__proto__", "prototype", "constructor"].includes(key) || key.includes("\0")) {
+        throw new Error("Disallowed key");
+      }
+      if (typeof value === "string" && value.includes("\0")) {
+        throw new Error("Null byte in payload");
+      }
+      return value;
+    });
+    checkJsonComplexity(parsed);
+    return object(parsed);
+  } catch (error) {
+    if (error instanceof Problem) throw error;
+    throw new Problem(400, "validation-error", "Malformed JSON body.");
+  }
+}
+
+export function identifier(value: unknown, field: string, max = 64): string {
+  const raw = string(value, field, max);
+  if (!/^[a-zA-Z0-9_-]{2,64}$/.test(raw)) {
+    invalid(`Invalid ${field} identifier format.`);
+  }
+  return raw;
 }
 
 export function string(value: unknown, field: string, limit = 200): string {
@@ -83,11 +142,12 @@ export function queryKeys(context: Context, keys: string[]): void {
   }
 }
 
-export function limit(context: Context, fallback = 25): number {
+export function limit(context: Context, fallback = 25, max = 100): number {
+  const hardMax = Math.max(1, max);
   const input = context.query.get("limit");
-  if (input == null || !input.trim()) return fallback;
-  if (!/^\d{1,3}$/.test(input) || +input < 1 || +input > 100) {
-    throw new Problem(400, "validation-error", "limit must be between 1 and 100.");
+  if (input == null || !input.trim()) return Math.min(fallback, hardMax);
+  if (!/^\d{1,3}$/.test(input) || +input < 1 || +input > hardMax) {
+    throw new Problem(400, "validation-error", `limit must be between 1 and ${hardMax}.`);
   }
   return +input;
 }

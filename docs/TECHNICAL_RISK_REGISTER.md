@@ -2,7 +2,7 @@
 
 > Current deployment and server architecture are documented in the [architecture](ARCHITECTURE.md) and [deployment guide](SUPABASE_CLOUDFLARE.md). The implementation references below describe the original project baseline.
 
-- **Source Specification:** [docsFORGE_SPEC.md](file:///d:/AI_Projects/Forge-Project/docsFORGE_SPEC.md) (v1.4, 30 November 2026)
+- **Source Specification:** [FORGE_SPEC.md](FORGE_SPEC.md) (v1.4, 30 November 2026)
 - **Prepared:** 30 November 2026
 - **Scope:** Environment blockers, specification conflicts, missing requirements, architectural integration risks, financial/data-integrity risks, privacy risks, and M4 operational risks.
 

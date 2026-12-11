@@ -69,9 +69,17 @@ export function makeContext(request: NextRequest, db: Database, params: Record<s
       return result;
     },
     cookie(name, value, maxAge) {
+      const trustProxy = process.env.FORGE_TRUST_PROXY?.trim().toLowerCase() === "true";
+      const forwardedProto = trustProxy
+        ? request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase()
+        : undefined;
+      const isLocalHost = ["127.0.0.1", "localhost"].includes(request.nextUrl.hostname);
       response.cookies.set(name, value, {
         path: "/", httpOnly: true, sameSite: "lax",
-        secure: request.nextUrl.protocol === "https:",
+        secure:
+          request.nextUrl.protocol === "https:" ||
+          forwardedProto === "https" ||
+          (process.env.NODE_ENV === "production" && !isLocalHost),
         ...(maxAge === undefined ? {} : { maxAge }),
       });
     },

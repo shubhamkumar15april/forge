@@ -10,10 +10,9 @@ import "@fontsource/plus-jakarta-sans/700.css";
 import "@fontsource/plus-jakarta-sans/800.css";
 import "@/styles/globals.css";
 import { SessionProvider } from "@/lib/auth/session-context";
-import { AppShell } from "@/components/ui/app-shell";
+import { AppShell } from "@/components/layout/app-shell";
 import { DemoStoreProvider } from "@/demo/demo-store";
 import { ThemeProvider } from "@/lib/theme/theme-context";
-import { themeDefaultsCss } from "@/lib/theme/appearance";
 import { CustomizationProvider } from "@/lib/customization/preferences";
 
 export const metadata: Metadata = {
@@ -55,9 +54,6 @@ const THEME_INIT_SCRIPT = `
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en" className="dark" suppressHydrationWarning>
-      <head>
-        <style>{themeDefaultsCss()}</style>
-      </head>
       <body>
         <Script id="forge-theme-init" strategy="beforeInteractive">
           {THEME_INIT_SCRIPT}

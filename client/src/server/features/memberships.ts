@@ -10,6 +10,7 @@ import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { idempotent } from "../services/idempotency";
 import { assignTrainer, createMemberRecord, member } from "./members";
+import { syncMemberBiometricsBestEffort } from "./biometrics";
 
 type Membership = {
   id: string; member_id: string; plan_version_id: string; start_date: string; end_date: string;
@@ -89,14 +90,18 @@ async function enroll(context: Context) {
   const startDate = day(input.startDate, "startDate");
   if (Boolean(memberId) === Boolean(input.member)) invalid("Select an existing member or enter the new member's details.");
   const today = gymDay(b.timeZone);
-  return idempotent(context, input, async () => {
+  let affectedMemberId: string | null = null;
+  const response = await idempotent(context, input, async () => {
     const m = memberId ? await member(context, memberId, { lock: true }) : await createMemberRecord(context, object(input.member));
     if (m.status === "anonymized") conflict("Anonymized members cannot be enrolled.");
     if (memberId) await reconcileMember(context, b, memberId, today);
     const result = await createMembership(context, b, m.id, versionId, startDate, today);
     if (trainerId) await assignTrainer(context, m.id, trainerId, today);
+    affectedMemberId = m.id;
     return { status: 201, location: `/members/${m.id}`, body: { member: { id: m.id, memberCode: m.memberCode }, ...result } };
   });
+  if (affectedMemberId) await syncMemberBiometricsBestEffort(context, affectedMemberId);
+  return response;
 }
 
 async function renew(context: Context) {
@@ -104,7 +109,8 @@ async function renew(context: Context) {
   const b = await branch(context);
   const today = gymDay(b.timeZone);
   const versionId = string(input.planVersionId, "planVersionId", 64);
-  return idempotent(context, input, async () => {
+  let renewedMemberId: string | null = null;
+  const response = await idempotent(context, input, async () => {
     const previous = await lockedMembership(context, b, today);
     const m = await member(context, previous.member_id, { active: true });
     const existing = await context.db.one<{ membership: unknown; invoice: unknown }>(`
@@ -123,8 +129,11 @@ async function renew(context: Context) {
     const startDate = input.startDate ? day(input.startDate, "startDate") : earliest;
     if (startDate < earliest) invalid(`Renewal startDate cannot precede ${earliest}.`);
     const result = await createMembership(context, b, m.id, versionId, startDate, today, previous.id);
+    renewedMemberId = m.id;
     return { status: 201, location: `/members/${m.id}`, body: result };
   });
+  if (renewedMemberId) await syncMemberBiometricsBestEffort(context, renewedMemberId);
+  return response;
 }
 
 function daysBetween(from: string, to: string) {
@@ -139,7 +148,7 @@ async function freeze(context: Context) {
   const b = await branch(context);
   const a = identify(context);
   const today = gymDay(b.timeZone);
-  return context.db.transaction(async () => {
+  const out = await context.db.transaction(async () => {
     const m = await lockedMembership(context, b, today);
     if (m.status !== "active" || m.cancel_effective_date) conflict("Cannot freeze this membership.", "freeze-not-allowed");
     if (startDate < today || startDate > m.end_date || plannedResumeDate <= startDate) invalid("Invalid freeze date range.");
@@ -170,14 +179,16 @@ async function freeze(context: Context) {
     if (immediate) await context.db.rows("UPDATE forge.memberships SET status='frozen' WHERE id=$1", [m.id]);
     await event(context, m.id, immediate ? "frozen" : "freeze_scheduled", startDate);
     await audit(context, "membership.freeze", "membership", m.id);
-    return created(context, `/members/${m.member_id}`, data);
+    return { memberId: m.member_id, immediate, response: created(context, `/members/${m.member_id}`, data) };
   });
+  if (out.immediate) await syncMemberBiometricsBestEffort(context, out.memberId);
+  return out.response;
 }
 
 async function resume(context: Context) {
   const b = await branch(context);
   const today = gymDay(b.timeZone);
-  return context.db.transaction(async () => {
+  const out = await context.db.transaction(async () => {
     const m = await lockedMembership(context, b, today);
     const f = await context.db.one<{ id: string; remaining_days: number }>("SELECT id,remaining_days FROM forge.freezes WHERE branch_id=$1 AND membership_id=$2 AND status='active' FOR UPDATE", [b.id, m.id]);
     if (m.status !== "frozen" || !f) conflict("Membership does not have an active freeze to resume.");
@@ -186,8 +197,13 @@ async function resume(context: Context) {
     await context.db.rows("UPDATE forge.memberships SET status='active',end_date=$2 WHERE id=$1", [m.id, endDate]);
     await event(context, m.id, "resumed", today, { oldEndDate: m.end_date, newEndDate: endDate });
     await audit(context, "membership.resumed", "membership", m.id);
-    return { membership: { id: m.id, status: "active", endDate }, freeze: { id: f.id, status: "resumed", resumedOn: today, newEndDate: endDate } };
+    return {
+      memberId: m.member_id,
+      body: { membership: { id: m.id, status: "active", endDate }, freeze: { id: f.id, status: "resumed", resumedOn: today, newEndDate: endDate } },
+    };
   });
+  await syncMemberBiometricsBestEffort(context, out.memberId);
+  return out.body;
 }
 
 async function cancelFreeze(context: Context) {
@@ -212,7 +228,7 @@ async function cancelMembership(context: Context) {
   const a = identify(context);
   const today = gymDay(b.timeZone);
   const effective = input.effectiveDate ? day(input.effectiveDate, "effectiveDate") : today;
-  return context.db.transaction(async () => {
+  const out = await context.db.transaction(async () => {
     const m = await lockedMembership(context, b, today);
     if (["cancelled", "expired"].includes(m.status)) conflict("Membership is already terminal.");
     const immediate = effective <= today;
@@ -226,8 +242,14 @@ async function cancelMembership(context: Context) {
       await event(context, m.id, "cancel_scheduled", effective);
     }
     await audit(context, "membership.cancel", "membership", m.id);
-    return { id: m.id, status: immediate ? "cancelled" : m.status, endDate, cancelEffectiveDate: immediate ? m.cancel_effective_date : effective };
+    return {
+      memberId: m.member_id,
+      immediate,
+      body: { id: m.id, status: immediate ? "cancelled" : m.status, endDate, cancelEffectiveDate: immediate ? m.cancel_effective_date : effective },
+    };
   });
+  if (out.immediate) await syncMemberBiometricsBestEffort(context, out.memberId);
+  return out.body;
 }
 
 export const membershipRoutes: Route[] = [

@@ -5,6 +5,7 @@ import { addDays, gymDay } from "../domain/dates";
 import { audit } from "../services/audit";
 import { conflict, invalid, missing, Problem } from "../api/problem";
 import { created, etag, identify, matchVersion, type Context, type Route } from "../api/context";
+import { decodeKeysetCursor, finalizeKeysetPage, ilikePattern } from "../api/pagination";
 import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { idempotent } from "../services/idempotency";
@@ -129,8 +130,25 @@ async function createBooking(context: Context) {
     await reconcileMember(context, b, m.id, today);
     const c = await gymClass(context, classId, true);
     if (c.status !== "scheduled") conflict("Class is cancelled.");
+    const policyRow = await context.db.one<{ value: string }>(
+      "SELECT value::text AS value FROM forge.settings WHERE branch_id=$1 AND key='policies'",
+      [b.id],
+    );
+    let bookingWindowDays = 14;
+    if (policyRow?.value) {
+      try {
+        const parsed = JSON.parse(policyRow.value) as { bookingWindowDays?: unknown };
+        if (typeof parsed.bookingWindowDays === "number" && Number.isInteger(parsed.bookingWindowDays)) {
+          bookingWindowDays = Math.min(90, Math.max(1, parsed.bookingWindowDays));
+        }
+      } catch {
+        // Fallback to default 14-day window
+      }
+    }
     const classDay = gymDay(b.timeZone, c.startsAt);
-    if (classDay < today || classDay > addDays(today, 14) || c.endsAt <= new Date()) invalid("Class booking is outside the allowed 14-day window.");
+    if (classDay < today || classDay > addDays(today, bookingWindowDays) || c.endsAt <= new Date()) {
+      invalid(`Class booking is outside the allowed ${bookingWindowDays}-day window.`);
+    }
     const existing = await context.db.one(`
       SELECT id,class_id AS "classId",member_id AS "memberId",status,waitlist_seq AS "waitlistPosition"
       FROM forge.bookings WHERE branch_id=$1 AND class_id=$2 AND member_id=$3 AND status IN ('booked','waitlisted')
@@ -214,32 +232,76 @@ export const classRoutes: Route[] = [
   { method: "POST", path: "/check-ins", access: desk, handler: context => checkIn(context, false) },
   { method: "POST", path: "/check-ins/overrides", access: management, handler: context => checkIn(context, true) },
   { method: "GET", path: "/attendance", access: desk, async handler(context) {
-    queryKeys(context, ["from", "to", "source", "memberId", "cursor", "limit"]);
-    const items = await context.db.rows(`
-      SELECT id,member_id AS "memberId",checked_in_at AS "checkedInAt",gym_day AS "gymDay",source,override_reason AS "overrideReason"
-      FROM forge.attendance WHERE branch_id=$1 AND ($2::date IS NULL OR gym_day >= $2)
-        AND ($3::date IS NULL OR gym_day <= $3) AND ($4::text IS NULL OR source=$4) AND ($5::text IS NULL OR member_id=$5)
-      ORDER BY checked_in_at DESC,id DESC LIMIT $6
-    `, [identify(context).branchId, dateFilter(context.query.get("from"), "from"), dateFilter(context.query.get("to"), "to"),
-      context.query.get("source") || null, context.query.get("memberId") || null, limit(context)]);
-    return { items, nextCursor: null };
+    queryKeys(context, ["from", "to", "source", "memberId", "q", "cursor", "limit"]);
+    const a = identify(context);
+    const fromDay = dateFilter(context.query.get("from"), "from");
+    const toDay = dateFilter(context.query.get("to"), "to");
+    const source = context.query.get("source") || null;
+    const memberId = context.query.get("memberId") || null;
+    const q = ilikePattern(context.query.get("q"));
+    const pageSize = limit(context);
+    const filter = JSON.stringify(["attendance", fromDay, toDay, source, memberId, q]);
+    const cursor = decodeKeysetCursor<{ checkedInAt: string; id: string }>(context, filter);
+    const rows = await context.db.rows<{ checkedInAt: string; id: string }>(`
+      SELECT a.id,a.member_id AS "memberId",m.member_code AS "memberCode",
+        m.first_name||' '||m.last_name AS "memberName",
+        a.checked_in_at AS "checkedInAt",a.gym_day AS "gymDay",a.source,a.override_reason AS "overrideReason"
+      FROM forge.attendance a
+      LEFT JOIN forge.members m ON m.id=a.member_id AND m.branch_id=a.branch_id
+      WHERE a.branch_id=$1 AND ($2::date IS NULL OR a.gym_day >= $2)
+        AND ($3::date IS NULL OR a.gym_day <= $3) AND ($4::text IS NULL OR a.source=$4)
+        AND ($5::text IS NULL OR a.member_id=$5)
+        AND ($6::text IS NULL OR coalesce(m.search_text,'') ILIKE $6)
+        AND ($7::timestamptz IS NULL OR (a.checked_in_at, a.id) < ($7::timestamptz, $8::text))
+      ORDER BY a.checked_in_at DESC,a.id DESC LIMIT $9
+    `, [a.branchId, fromDay, toDay, source, memberId, q, cursor?.checkedInAt ?? null, cursor?.id ?? null, pageSize + 1]);
+    return finalizeKeysetPage(rows, pageSize, context, filter, row => ({ checkedInAt: row.checkedInAt, id: row.id }));
   } },
   { method: "GET", path: "/classes", access: "session", async handler(context) {
     const a = identify(context);
     queryKeys(context, ["from", "to", "trainerId", "cursor", "limit"]);
-    const items = await context.db.rows(`
-      SELECT ${fields},bookings.booked AS "bookedCount",bookings.waitlisted AS "waitlistCount"
+    const b = await branch(context);
+    const fromDay = dateFilter(context.query.get("from"), "from");
+    const toDay = dateFilter(context.query.get("to"), "to");
+    const trainerFilter = context.query.get("trainerId") || null;
+    const pageSize = limit(context);
+    const filter = JSON.stringify(["classes", a.role, a.trainerId, a.memberId, fromDay, toDay, trainerFilter]);
+    const cursor = decodeKeysetCursor<{ startsAt: string; id: string }>(context, filter);
+    const rows = await context.db.rows<{ startsAt: string; id: string }>(`
+      SELECT c.id,c.name,c.trainer_id AS "trainerId",c.starts_at AS "startsAt",c.ends_at AS "endsAt",c.capacity,
+        c.status,c.version,c.delivery_mode AS "deliveryMode",
+        CASE WHEN $7::bool AND NOT EXISTS (
+          SELECT 1 FROM forge.bookings bk WHERE bk.branch_id=c.branch_id AND bk.class_id=c.id AND bk.member_id=$8 AND bk.status='booked'
+        ) THEN NULL ELSE c.meeting_url END AS "meetingUrl",
+        c.location,
+        bookings.booked AS "bookedCount",bookings.waitlisted AS "waitlistCount"
       FROM forge.classes c CROSS JOIN LATERAL (
         SELECT count(*) FILTER(WHERE status='booked')::int AS booked,
           count(*) FILTER(WHERE status='waitlisted')::int AS waitlisted FROM forge.bookings WHERE class_id=c.id
       ) bookings
       WHERE c.branch_id=$1 AND (NOT $2::bool OR c.trainer_id=$3) AND ($4::text IS NULL OR c.trainer_id=$4)
-      ORDER BY c.starts_at,c.id LIMIT $5
-    `, [a.branchId, a.role === "trainer", a.trainerId, context.query.get("trainerId") || null, limit(context)]);
-    return { items, nextCursor: null };
+        AND ($5::date IS NULL OR (c.starts_at AT TIME ZONE $9)::date >= $5)
+        AND ($6::date IS NULL OR (c.starts_at AT TIME ZONE $9)::date <= $6)
+        AND ($10::timestamptz IS NULL OR (c.starts_at, c.id) > ($10::timestamptz, $11::text))
+      ORDER BY c.starts_at,c.id LIMIT $12
+    `, [a.branchId, a.role === "trainer", a.trainerId, trainerFilter,
+      fromDay, toDay, a.role === "member", a.memberId, b.timeZone,
+      cursor?.startsAt ?? null, cursor?.id ?? null, pageSize + 1]);
+    return finalizeKeysetPage(rows, pageSize, context, filter, row => ({ startsAt: row.startsAt, id: row.id }));
   } },
   { method: "GET", path: "/classes/{id}", access: "session", async handler(context) {
+    const a = identify(context);
     const c = await gymClass(context);
+    if (a.role === "trainer" && (!a.trainerId || c.trainerId !== a.trainerId)) missing("Class not found.");
+    if (a.role === "member") {
+      const booked = a.memberId
+        ? await context.db.one(
+            "SELECT 1 FROM forge.bookings WHERE branch_id=$1 AND class_id=$2 AND member_id=$3 AND status='booked' LIMIT 1",
+            [a.branchId, c.id, a.memberId],
+          )
+        : null;
+      if (!booked) c.meetingUrl = null;
+    }
     etag(context, c.version);
     return c;
   } },
@@ -261,12 +323,12 @@ export const classRoutes: Route[] = [
   { method: "GET", path: "/classes/{id}/bookings", access: "session", async handler(context) {
     const a = identify(context);
     const c = await gymClass(context);
-    if (a.role === "trainer" && c.trainerId !== a.trainerId) missing("Class not found.");
+    if (a.role === "trainer" && (!a.trainerId || c.trainerId !== a.trainerId)) missing("Class not found.");
     const items = await context.db.rows(`
       SELECT id,branch_id AS "branchId",class_id AS "classId",member_id AS "memberId",status,waitlist_seq AS "waitlistSeq",
         skip_reason AS "skipReason",late_cancel AS "lateCancel",created_by AS "createdBy",created_at AS "createdAt",cancelled_at AS "cancelledAt"
       FROM forge.bookings WHERE branch_id=$1 AND class_id=$2 AND (NOT $3::bool OR member_id=$4)
-      ORDER BY coalesce(waitlist_seq,0),created_at,id
+      ORDER BY coalesce(waitlist_seq,0),created_at,id LIMIT 500
     `, [a.branchId, c.id, a.role === "member", a.memberId]);
     return { items };
   } },

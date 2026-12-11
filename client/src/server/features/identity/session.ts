@@ -1,4 +1,5 @@
 import "server-only";
+import type { NextRequest } from "next/server";
 import { identify, type Context } from "../../api/context";
 import { json, string } from "../../api/input";
 import { apiPrefix } from "../../api/paths";
@@ -6,7 +7,7 @@ import { forbidden, missing, Problem } from "../../api/problem";
 import { roles, type Role, type Session } from "../../domain/access";
 import { hash, safeEqual, signature, token } from "../../platform/crypto";
 import { insert } from "../../platform/postgres";
-import { authClient } from "../../platform/supabase-auth";
+import { authClient, verifiedAuthClaims } from "../../platform/supabase-auth";
 import { audit } from "../../services/audit";
 
 export const sessionCookie = "forge_session";
@@ -20,6 +21,42 @@ const permissions: Record<Role, string[]> = {
   member: ["portal", "classes_read"],
 };
 
+export function hasValidSessionCookie(request: NextRequest): boolean {
+  const raw = request.cookies.get(sessionCookie)?.value;
+  return Boolean(raw && /^[\w-]{43}$/.test(raw));
+}
+
+export function validateCsrfRequest(request: NextRequest): string | null {
+  if (["GET", "HEAD", "OPTIONS"].includes(request.method)) return null;
+  const origin = request.headers.get("origin");
+  const host = request.headers.get("host");
+  const fetchSite = request.headers.get("sec-fetch-site");
+  const supplied = request.headers.get("x-csrf-token") ?? "";
+  const allowedOrigins = new Set<string>([request.nextUrl.origin]);
+  const extraOrigins = process.env.FORGE_ALLOWED_ORIGINS?.split(",").map(s => s.trim()).filter(Boolean) ?? [];
+  for (const candidate of extraOrigins) {
+    try {
+      allowedOrigins.add(new URL(candidate).origin);
+    } catch {
+      // Ignore malformed env entries
+    }
+  }
+  const trustProxy = process.env.FORGE_TRUST_PROXY?.trim().toLowerCase() === "true";
+  if (trustProxy && host && /^[a-zA-Z0-9.-]+(?::\d{1,5})?$/.test(host)) {
+    allowedOrigins.add(`https://${host}`);
+    if (["localhost", "127.0.0.1"].includes(host.split(":")[0] ?? "")) {
+      allowedOrigins.add(`http://${host}`);
+    }
+  }
+  const sameOrigin = !origin || allowedOrigins.has(origin);
+  const current = request.cookies.get(csrfCookie)?.value;
+  if (fetchSite === "cross-site" || !sameOrigin || !current || !/^[\w-]{43}$/.test(current)
+    || !safeEqual(supplied, signature(`csrf:${current}`))) {
+    throw new Problem(403, "csrf-validation-failed", "The security token is missing or invalid. Refresh and retry.");
+  }
+  return supplied;
+}
+
 export function refreshCsrf(context: Context, rotate = false): void {
   const current = context.request.cookies.get(csrfCookie)?.value;
   const raw = !rotate && current && /^[\w-]{43}$/.test(current) ? current : token();
@@ -32,18 +69,8 @@ export function csrf(context: Context): void {
     if (context.request.nextUrl.pathname === `${apiPrefix}/session`) refreshCsrf(context);
     return;
   }
-  const origin = context.request.headers.get("origin");
-  const host = context.request.headers.get("host");
-  const fetchSite = context.request.headers.get("sec-fetch-site");
-  const supplied = context.request.headers.get("x-csrf-token") ?? "";
-  const sameOrigin = !origin || origin === context.request.nextUrl.origin
-    || (host && (origin === `http://${host}` || origin === `https://${host}`));
-  const current = context.request.cookies.get(csrfCookie)?.value;
-  if (fetchSite === "cross-site" || !sameOrigin || !current || !/^[\w-]{43}$/.test(current)
-    || !safeEqual(supplied, signature(`csrf:${current}`))) {
-    throw new Problem(403, "csrf-validation-failed", "The security token is missing or invalid. Refresh and retry.");
-  }
-  context.csrfToken = supplied;
+  const supplied = validateCsrfRequest(context.request);
+  if (supplied) context.csrfToken = supplied;
 }
 
 function seconds(name: string, number: number, multiplier: number): number {
@@ -58,30 +85,38 @@ function absoluteSeconds() { return seconds("FORGE_SESSION_ABSOLUTE_HOURS", 12, 
 export async function authenticate(context: Context): Promise<void> {
   const raw = context.request.cookies.get(sessionCookie)?.value;
   if (!raw || !/^[\w-]{43}$/.test(raw)) return;
+  const claims = await verifiedAuthClaims(context);
+  if (!claims) {
+    context.cookie(sessionCookie, "", 0);
+    return;
+  }
   const userSession = await context.db.one<Session>(`
-    SELECT s.id, u.id AS "userId", u.role, b.id AS "branchId", b.name AS "branchName",
-      u.display_name AS "displayName", u.email, u.must_change_password AS "mustChangePassword",
-      u.member_id AS "memberId", u.trainer_id AS "trainerId", u.auth_user_id AS "authUserId",
-      s.auth_session_id AS "authSessionId", s.absolute_expires_at AS "expiresAt"
-    FROM forge.sessions s
-    JOIN forge.users u ON u.id=s.user_id
-    JOIN LATERAL (
-      SELECT b.id, b.name FROM forge.branches b JOIN forge.user_branches ub ON ub.branch_id=b.id
-      WHERE ub.user_id=u.id ORDER BY (b.id=s.active_branch_id) DESC NULLS LAST, b.is_default DESC, b.created_at, b.id LIMIT 1
-    ) b ON true
-    WHERE s.id=$1 AND s.revoked_at IS NULL AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
-      AND u.status='active' AND NOT u.auth_change_pending AND u.auth_user_id IS NOT NULL
-  `, [hash(raw)]);
+    WITH valid AS (
+      SELECT s.id, u.id AS "userId", u.role, b.id AS "branchId", b.name AS "branchName",
+        u.display_name AS "displayName", u.email, u.must_change_password AS "mustChangePassword",
+        u.member_id AS "memberId", u.trainer_id AS "trainerId", u.auth_user_id AS "authUserId",
+        s.auth_session_id AS "authSessionId", s.absolute_expires_at AS "expiresAt"
+      FROM forge.sessions s
+      JOIN forge.users u ON u.id=s.user_id
+      JOIN LATERAL (
+        SELECT b.id, b.name FROM forge.branches b JOIN forge.user_branches ub ON ub.branch_id=b.id
+        WHERE ub.user_id=u.id ORDER BY (b.id=s.active_branch_id) DESC NULLS LAST, b.is_default DESC, b.created_at, b.id LIMIT 1
+      ) b ON true
+      WHERE s.id=$1 AND u.auth_user_id=$2 AND s.auth_session_id=$3 AND s.revoked_at IS NULL
+        AND s.idle_expires_at > now() AND s.absolute_expires_at > now()
+        AND u.status='active' AND NOT u.auth_change_pending
+    ),
+    touched AS (
+      UPDATE forge.sessions s
+      SET last_seen_at=now(), idle_expires_at=least(s.absolute_expires_at,now()+make_interval(secs=>$4))
+      FROM valid v
+      WHERE s.id=v.id AND s.revoked_at IS NULL AND s.last_seen_at <= now()-interval '60 seconds'
+    )
+    SELECT * FROM valid
+  `, [hash(raw), claims.authUserId, claims.authSessionId, idleSeconds()]);
   if (userSession && roles.includes(userSession.role)) {
-    const { data, error } = await authClient(context).getClaims();
-    if (!error && data?.claims.sub === userSession.authUserId && data.claims.session_id === userSession.authSessionId) {
-      await context.db.rows(`
-        UPDATE forge.sessions SET last_seen_at=now(), idle_expires_at=least(absolute_expires_at,now()+make_interval(secs=>$2))
-        WHERE id=$1 AND revoked_at IS NULL AND last_seen_at <= now()-interval '60 seconds'
-      `, [userSession.id, idleSeconds()]);
-      context.session = userSession;
-      return;
-    }
+    context.session = userSession;
+    return;
   }
   context.cookie(sessionCookie, "", 0);
 }

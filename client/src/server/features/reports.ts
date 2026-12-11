@@ -1,11 +1,12 @@
 import { escapeIdentifier, escapeLiteral } from "pg";
 import { branch } from "./branches";
+import { throttle } from "./identity/credentials";
 import { management } from "../domain/access";
 import { queryKeys, choice, day } from "../api/input";
 import { addDays, gymDay } from "../domain/dates";
 import { audit } from "../services/audit";
 import { invalid } from "../api/problem";
-import { type Context, type Route } from "../api/context";
+import { identify, type Context, type Route } from "../api/context";
 
 const cashRollup = `
   SELECT coalesce((SELECT sum(amount_minor) FROM forge.payments WHERE branch_id=$1
@@ -42,12 +43,17 @@ type Report = { sql: string; values: unknown[]; columns: string[]; keys: string[
 
 async function report(context: Context) {
   queryKeys(context, ["from", "to", "format"]);
+  const actor = identify(context);
   const b = await branch(context);
+  await throttle(context, "reports-read", actor.userId, 10, "global");
   const today = gymDay(b.timeZone);
   const from = context.query.has("from") ? day(context.query.get("from"), "from") : addDays(today, -29);
   const to = context.query.has("to") ? day(context.query.get("to"), "to") : today;
   if (to < from) invalid("'to' must be greater than or equal to 'from'.");
   const format = choice(context.query.get("format") || "json", "format", ["json", "csv"]);
+  if ((Date.parse(to) - Date.parse(from)) / 86_400_000 > 731) {
+    invalid("Reports support a maximum window of 731 days per request.");
+  }
   const name = context.params.name;
   const temporal = { timeZone: b.timeZone, from, to };
   const period = [b.id, from, to];
@@ -151,7 +157,7 @@ async function report(context: Context) {
       const title = config.columns[i];
       if (!title) throw new Error("Missing report column name");
       return `CASE WHEN pg_typeof(${value}) IN ('text'::regtype,'varchar'::regtype)
-        AND ${value}::text ~ '^[[:space:]]*[=+@-]' THEN ''''||${value}::text
+        AND (regexp_replace(${value}::text, '^\ufeff+', '') ~ '^[[:space:]]*[=+@-]' OR ${value}::text ~ '^[\t\r]') THEN ''''||${value}::text
         ELSE ${value}::text END AS ${escapeIdentifier(title)}`;
     });
     const headers = new Headers(context.headers);
@@ -164,9 +170,11 @@ async function report(context: Context) {
   const aggregate = name === "expenses" ? ",'netExpensesMinor',coalesce(sum(r.\"amountMinor\"),0)"
     : name === "outstanding_balances" ? ",'totalOutstandingMinor',coalesce(sum(r.\"outstandingMinor\"),0)" : "";
   const row = await context.db.one<{ response: string; count: number }>(`
-    SELECT (jsonb_build_object('${config.array ?? "rows"}',coalesce(jsonb_agg(
-      ${name === "cash_summary" ? "to_jsonb(r)-'currency'" : "to_jsonb(r)"}),'[]')${aggregate}) || $${config.values.length + 1}::jsonb)::text AS response,
-      count(*)::int AS count FROM (${config.sql}) r
+    WITH full_rows AS (${config.sql}),
+         capped AS (SELECT * FROM full_rows LIMIT 2000)
+    SELECT (jsonb_build_object('${config.array ?? "rows"}',coalesce((SELECT jsonb_agg(
+      ${name === "cash_summary" ? "to_jsonb(c)-'currency'" : "to_jsonb(c)"}) FROM capped c),'[]')${aggregate}) || $${config.values.length + 1}::jsonb)::text AS response,
+      count(*)::int AS count FROM full_rows r
   `, [...config.values, JSON.stringify({ report: name, ...config.extra })]);
   await audit(context, "report.exported", "report", name, { format, rowCount: row?.count ?? 0 });
   const headers = new Headers(context.headers);

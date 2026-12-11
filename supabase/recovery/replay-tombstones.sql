@@ -21,6 +21,10 @@ FROM forge.members m WHERE m.id=u.member_id AND m.status='anonymized'
 UPDATE forge.export_artifacts e SET snapshot=NULL,deleted_at=now()
 FROM forge.members m WHERE m.id=e.member_id AND m.branch_id=e.branch_id AND m.status='anonymized' AND e.deleted_at IS NULL;
 
+UPDATE forge.leads l SET first_name='Anonymized',last_name='Lead',phone='',email=NULL,lost_reason=NULL
+FROM forge.members m WHERE m.id=l.converted_member_id AND m.branch_id=l.branch_id AND m.status='anonymized'
+  AND (l.first_name<>'Anonymized' OR l.email IS NOT NULL OR l.phone<>'');
+
 UPDATE forge.assessments a SET measures='{}',notes=NULL,deleted_at=t.effective_at
 FROM (
   SELECT branch_id,target_id,max(effective_at) AS effective_at FROM forge.privacy_action_tombstones

@@ -5,18 +5,23 @@ import { addDays, gymDay } from "../domain/dates";
 import { audit } from "../services/audit";
 import { conflict, invalid, missing } from "../api/problem";
 import { created, etag, identify, matchVersion, type Context, type Route } from "../api/context";
+import { decodeKeysetCursor, finalizeKeysetPage, ilikePattern } from "../api/pagination";
 import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { idempotent } from "../services/idempotency";
 import { createMemberRecord, member, normalizePhone } from "./members";
 
 async function renewals(context: Context) {
-  queryKeys(context, ["window", "cursor", "limit"]);
+  queryKeys(context, ["window", "q", "cursor", "limit"]);
   const b = await branch(context);
   const today = gymDay(b.timeZone);
   const width = Number(context.query.get("window"));
   const days = Number.isInteger(width) && width >= 1 && width <= 60 ? width : 14;
-  const items = await context.db.rows(`
+  const q = ilikePattern(context.query.get("q"));
+  const pageSize = limit(context);
+  const filter = JSON.stringify(["renewals", days, q]);
+  const cursor = decodeKeysetCursor<{ endDate: string; id: string }>(context, filter);
+  const rows = await context.db.rows<{ endDate: string; membershipId: string }>(`
     SELECT s.id AS "membershipId",m.id AS "memberId",m.member_code AS "memberCode",
       m.first_name||' '||m.last_name AS "memberName",s.start_date AS "startDate",s.end_date AS "endDate",s.status,
       CASE WHEN f.id IS NOT NULL THEN jsonb_build_object('id',f.id,'outcome',f.outcome,'note',f.note,'followUpOn',f.follow_up_on)
@@ -25,9 +30,11 @@ async function renewals(context: Context) {
     LEFT JOIN forge.renewal_follow_ups f ON f.membership_id=s.id AND f.branch_id=s.branch_id AND f.status='open'
     WHERE s.branch_id=$1 AND m.status<>'anonymized' AND s.status IN ('active','expired') AND s.cancel_effective_date IS NULL
       AND s.end_date BETWEEN $2 AND $3 AND NOT EXISTS (SELECT 1 FROM forge.memberships next WHERE next.previous_membership_id=s.id)
-    ORDER BY s.end_date,s.id LIMIT $4
-  `, [b.id, addDays(today, -days), addDays(today, days), limit(context)]);
-  return { items, nextCursor: null };
+      AND ($4::text IS NULL OR m.search_text ILIKE $4)
+      AND ($5::date IS NULL OR (s.end_date, s.id) > ($5::date, $6::text))
+    ORDER BY s.end_date,s.id LIMIT $7
+  `, [b.id, addDays(today, -days), addDays(today, days), q, cursor?.endDate ?? null, cursor?.id ?? null, pageSize + 1]);
+  return finalizeKeysetPage(rows, pageSize, context, filter, row => ({ endDate: row.endDate, id: row.membershipId }));
 }
 
 async function writeFollowUp(context: Context) {
@@ -170,17 +177,27 @@ export const leadRoutes: Route[] = [
     });
   } },
   { method: "GET", path: "/leads", access: desk, async handler(context) {
-    queryKeys(context, ["stage", "source", "ownerId", "followUpDue", "cursor", "limit"]);
+    queryKeys(context, ["stage", "source", "ownerId", "followUpDue", "q", "cursor", "limit"]);
     const b = await branch(context);
-    const items = await context.db.rows(`
-      SELECT ${fields} FROM forge.leads WHERE branch_id=$1 AND ($2::text IS NULL OR stage=$2)
+    const stage = context.query.get("stage") || null;
+    const source = context.query.get("source") || null;
+    const ownerId = context.query.get("ownerId") || null;
+    const due = context.query.get("followUpDue")?.toLowerCase() === "true";
+    const q = ilikePattern(context.query.get("q"));
+    const pageSize = limit(context);
+    const filter = JSON.stringify(["leads", stage, source, ownerId, due, q]);
+    const cursor = decodeKeysetCursor<{ createdAt: string; id: string }>(context, filter);
+    const rows = await context.db.rows<{ createdAt: string; id: string }>(`
+      SELECT ${fields},created_at AS "createdAt" FROM forge.leads WHERE branch_id=$1 AND ($2::text IS NULL OR stage=$2)
         AND ($3::text IS NULL OR source=$3) AND ($4::text IS NULL OR owner_user_id=$4)
         AND (NOT $5::bool OR follow_up_on<=$6 AND stage NOT IN ('lost','won'))
-      ORDER BY created_at DESC,id LIMIT $7
-    `, [b.id, context.query.get("stage") || null, context.query.get("source") || null, context.query.get("ownerId") || null,
-      context.query.get("followUpDue")?.toLowerCase() === "true", gymDay(b.timeZone), limit(context)]);
+        AND ($7::text IS NULL OR (first_name||' '||last_name||' '||phone||' '||coalesce(email,'')) ILIKE $7)
+        AND ($8::timestamptz IS NULL OR (created_at, id) < ($8::timestamptz, $9::text))
+      ORDER BY created_at DESC,id DESC LIMIT $10
+    `, [b.id, stage, source, ownerId, due, gymDay(b.timeZone), q, cursor?.createdAt ?? null, cursor?.id ?? null, pageSize + 1]);
+    const page = finalizeKeysetPage(rows, pageSize, context, filter, row => ({ createdAt: row.createdAt, id: row.id }));
     const counts = await context.db.rows<{ stage: string; count: number }>("SELECT stage,count(*)::int AS count FROM forge.leads WHERE branch_id=$1 GROUP BY stage", [b.id]);
-    return { items, funnel: Object.fromEntries(counts.map(row => [row.stage, row.count])), nextCursor: null };
+    return { items: page.items, funnel: Object.fromEntries(counts.map(row => [row.stage, row.count])), nextCursor: page.nextCursor };
   } },
   { method: "GET", path: "/leads/{id}", access: desk, async handler(context) {
     const { branchId } = identify(context);

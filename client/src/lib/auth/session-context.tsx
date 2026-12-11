@@ -109,6 +109,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
   // Kept strictly in memory (Part 1 section A6.1); never stored in localStorage/sessionStorage.
   const [csrfStore] = useState(() => new InMemoryCsrfStore());
   const inFlightSessionRef = useRef<Promise<SessionResponse | null> | null>(null);
+  const inFlightGetsRef = useRef<Map<string, Promise<ApiFetchResult<unknown>>>>(new Map());
   const sessionReqSeqRef = useRef<number>(0);
   const lastSessionCheckAtRef = useRef<number>(0);
   const online = useOnlineStatus();
@@ -193,8 +194,10 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
 
   const apiFetch = useCallback(
     async <T,>(path: string, options: ApiFetchOptions = {}): Promise<ApiFetchResult<T>> => {
-      const execute = async (retriedCsrf: boolean): Promise<ApiFetchResult<T>> => {
-        const method = (options.method ?? "GET").toUpperCase();
+      const method = (options.method ?? "GET").toUpperCase();
+      const canCoalesce = SAFE_METHODS.has(method) && options.body === undefined;
+
+      const execute = async (retriedCsrf: boolean, retriedAuth: boolean): Promise<ApiFetchResult<T>> => {
         if (!SAFE_METHODS.has(method) && !csrfStore.get() && !isDemoMode()) {
           await fetchSessionPayload();
         }
@@ -215,12 +218,15 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
           headers.set("Content-Type", "application/json");
         }
 
+        const timeoutSignal =
+          typeof AbortSignal !== "undefined" && "timeout" in AbortSignal ? AbortSignal.timeout(30000) : undefined;
         const response = await fetch(path, {
           method,
           credentials: "include",
           cache: "no-store",
           headers,
           body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
+          ...(timeoutSignal ? { signal: timeoutSignal } : {}),
         });
 
         if (!response.ok) {
@@ -234,11 +240,14 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
           ) {
             const refreshed = await fetchSessionPayload(true);
             if (!refreshed.stale) setSession(refreshed.session);
-            return execute(true);
+            return execute(true, retriedAuth);
           }
           if (response.status === 401 && !path.startsWith("/api/v1/auth/")) {
             const refreshed = await fetchSessionPayload(true);
             if (!refreshed.stale) setSession(refreshed.session);
+            if (SAFE_METHODS.has(method) && !retriedAuth && refreshed.session?.authenticated) {
+              return execute(retriedCsrf, true);
+            }
           }
           throw problemError;
         }
@@ -257,7 +266,21 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
         return { data: parsed, etag };
       };
 
-      return execute(false);
+      if (!canCoalesce) {
+        return execute(false, false);
+      }
+
+      const key = `${method}:${path}`;
+      const existing = inFlightGetsRef.current.get(key) as Promise<ApiFetchResult<T>> | undefined;
+      if (existing) return existing;
+
+      const promise = execute(false, false).finally(() => {
+        if (inFlightGetsRef.current.get(key) === promise) {
+          inFlightGetsRef.current.delete(key);
+        }
+      });
+      inFlightGetsRef.current.set(key, promise as Promise<ApiFetchResult<unknown>>);
+      return promise;
     },
     [csrfStore, fetchSessionPayload],
   );
@@ -403,7 +426,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === "hidden") return;
       if (hasLoggedOutMarker()) {
         setSession(null);
-      } else if (Date.now() - lastSessionCheckAtRef.current < 2000) {
+      } else if (Date.now() - lastSessionCheckAtRef.current < 5000) {
         return;
       }
       syncSession(true);

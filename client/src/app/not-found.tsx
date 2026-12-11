@@ -1,4 +1,4 @@
-import { NotFoundContent } from "@/components/ui/not-found-content";
+import { NotFoundContent } from "@/components/layout/not-found-content";
 
 export default function NotFound() {
   return <NotFoundContent />;

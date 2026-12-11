@@ -5,7 +5,11 @@ export function csvDownload(context: Context, filename: string, rows: Iterable<r
   const encoder = new TextEncoder();
   const encode = (value: unknown) => {
     const text = value instanceof Date ? value.toISOString() : String(value ?? "");
-    const escaped = typeof value === "string" && /^[\s\ufeff]*[=+@-]/.test(text) ? `'${text}` : text;
+    const strippedBom = text.replace(/^\ufeff+/, "");
+    const escaped =
+      typeof value === "string" && (/^[\s]*[=+@-]/.test(strippedBom) || /^[\t\r]/.test(strippedBom))
+        ? `'${text}`
+        : text;
     return `"${escaped.replaceAll('"', '""')}"`;
   };
   const stream = new ReadableStream<Uint8Array>({

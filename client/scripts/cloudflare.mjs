@@ -41,11 +41,12 @@ function deploy(dryRun) {
   const config = JSON.parse(readFileSync(projectPath("wrangler.jsonc"), "utf8"));
   if (hyperdrive) config.hyperdrive = [{ binding: "HYPERDRIVE", id: hyperdrive }];
   const target = projectPath(".wrangler-deploy.json");
+  if (existsSync(target)) unlinkSync(target);
   writeFileSync(target, JSON.stringify(config, null, 2), { flag: "wx" });
   try {
     return runCli("node_modules/wrangler/bin/wrangler.js", ["deploy", "--config", target, ...(dryRun ? ["--dry-run"] : [])]);
   } finally {
-    unlinkSync(target);
+    if (existsSync(target)) unlinkSync(target);
   }
 }
 

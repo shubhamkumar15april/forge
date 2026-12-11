@@ -47,19 +47,90 @@ export async function provisionAccount(context: Context, email: string, password
   throw new Problem(503, "auth-unavailable", "Supabase Auth is temporarily unavailable.");
 }
 
-export async function throttle(context: Context, key: string): Promise<void> {
-  // CF-Connecting-IP is set by Cloudflare. Local development uses a shared bucket.
-  const address = context.request.headers.get("cf-connecting-ip") ?? "local";
+export function clientAddress(request: Pick<Request, "headers">): string {
+  // CF-Connecting-IP is only trusted when running on Cloudflare Workers.
+  const isCloudflare = Boolean((globalThis as Record<symbol, unknown>)[Symbol.for("__cloudflare-context__")]);
+  const cfIp = isCloudflare ? request.headers.get("cf-connecting-ip")?.trim() || null : null;
+  // Outside Cloudflare, only trust X-Forwarded-For (rightmost hop added by proxy) when FORGE_TRUST_PROXY=true.
+  const trustProxy = !isCloudflare && process.env.FORGE_TRUST_PROXY?.trim().toLowerCase() === "true";
+  const forwardedHops = trustProxy
+    ? (request.headers.get("x-forwarded-for") ?? "")
+        .split(",")
+        .map((part) => part.trim())
+        .filter(Boolean)
+    : [];
+  const proxyIp = forwardedHops.at(-1) ?? null;
+  return cfIp ?? proxyIp ?? "direct";
+}
+
+const BURST_THROTTLE_KEY = Symbol.for("forge.burst_throttle");
+type BurstEntry = { count: number; resetAt: number };
+
+export function burstThrottle(
+  key: string,
+  maxRequests: number,
+  windowMs = 60_000,
+): { allowed: boolean; retryAfterSeconds: number; remaining: number } {
+  const store = globalThis as Record<symbol, Map<string, BurstEntry> | undefined>;
+  let buckets = store[BURST_THROTTLE_KEY];
+  if (!buckets) {
+    buckets = new Map<string, BurstEntry>();
+    store[BURST_THROTTLE_KEY] = buckets;
+  }
+  const now = Date.now();
+  if (buckets.size > 10_000) {
+    for (const [entryKey, entry] of buckets) {
+      if (entry.resetAt <= now) buckets.delete(entryKey);
+      if (buckets.size <= 8_000) break;
+    }
+    if (buckets.size > 10_000) buckets.clear();
+  }
+  const current = buckets.get(key);
+  if (!current || current.resetAt <= now) {
+    buckets.set(key, { count: 1, resetAt: now + windowMs });
+    return { allowed: true, retryAfterSeconds: 0, remaining: Math.max(0, maxRequests - 1) };
+  }
+  current.count += 1;
+  if (current.count > maxRequests) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((current.resetAt - now) / 1000)),
+      remaining: 0,
+    };
+  }
+  return {
+    allowed: true,
+    retryAfterSeconds: 0,
+    remaining: Math.max(0, maxRequests - current.count),
+  };
+}
+
+export function clearBurstThrottle(): void {
+  const store = globalThis as Record<symbol, Map<string, BurstEntry> | undefined>;
+  store[BURST_THROTTLE_KEY]?.clear();
+}
+
+export async function throttle(
+  context: Context,
+  key: string,
+  subject = "",
+  maxAttempts = 10,
+  scope: "ip" | "global" = "ip",
+): Promise<number> {
+  const address = scope === "ip" ? clientAddress(context.request) : "global";
+  const cappedLimit = Math.min(10, Math.max(1, maxAttempts));
   const row = await context.db.one<{ attempts: number }>(`
     INSERT INTO forge.auth_throttles (bucket, minute, attempts)
     VALUES ($1, date_trunc('minute',now()), 1)
     ON CONFLICT (bucket, minute) DO UPDATE SET attempts=least(11,auth_throttles.attempts+1)
     RETURNING attempts
-  `, [signature(`rate:${address}:${key}`)]);
-  if (row && row.attempts > 10) {
+  `, [signature(`rate:${address}:${key}:${subject}`)]);
+  const attempts = row?.attempts ?? 1;
+  if (attempts > cappedLimit) {
     context.headers.set("Retry-After", "60");
-    throw new Problem(429, "rate-limit-exceeded", "Maximum login attempts per minute exceeded. Try again shortly.");
+    throw new Problem(429, "rate-limit-exceeded", "Maximum attempts per minute exceeded. Try again shortly.");
   }
+  return attempts;
 }
 
 export function badLogin(): never { throw new Problem(401, "invalid-credentials", "Invalid email, password, or MFA code."); }

@@ -8,6 +8,8 @@ import { insert } from "../platform/postgres";
 import { invalid, missing } from "../api/problem";
 import { json, string } from "../api/input";
 import { csvDownload } from "../api/csv";
+import { throttle } from "./identity/credentials";
+import { verifyOwnerStepUp } from "./identity/mfa";
 import { member } from "./members";
 
 async function retain(context: Context) {
@@ -16,6 +18,7 @@ async function retain(context: Context) {
   const input = await json(context);
   if (!Array.isArray(input.memberIds) || !input.memberIds.length || input.memberIds.length > 1000) invalid("Select between 1 and 1000 members.");
   const memberIds = [...new Set(input.memberIds.map(value => string(value, "memberId", 64)))];
+  await verifyOwnerStepUp(context, input, "retention.confirm_delete");
   return context.db.transaction(async () => {
     await context.db.rows("SELECT id FROM forge.members WHERE branch_id=$1 AND id=ANY($2::text[]) ORDER BY id FOR UPDATE", [b.id, memberIds]);
     const records = await context.db.rows<{ member_id: string; count: number }>(`
@@ -44,7 +47,7 @@ export const privacyRoutes: Route[] = [
     const b = await branch(context);
     const items = await context.db.rows(`
       SELECT member_id AS "memberId",member_code AS "memberCode",display_name AS "displayName",last_end AS "lastMembershipEndDate",
-        assessment_count AS "assessmentCount",legal_hold AS "hasLegalHold" FROM forge.retention_candidates($1,$2) ORDER BY member_code,member_id
+        assessment_count AS "assessmentCount",legal_hold AS "hasLegalHold" FROM forge.retention_candidates($1,$2) ORDER BY member_code,member_id LIMIT 500
     `, [b.id, gymDay(b.timeZone)]);
     return { items };
   } },
@@ -64,6 +67,8 @@ export const privacyRoutes: Route[] = [
   } },
   { method: "POST", path: "/retention/confirm-delete", access: owners, handler: retain },
   { method: "POST", path: "/members/{id}/privacy-export", access: owners, async handler(context) {
+    const actor = identify(context);
+    await throttle(context, "privacy-export-create", actor.userId, 10, "global");
     return context.db.transaction(async () => {
       const m = await member(context, context.params.id, { lock: true });
       const raw = token();
@@ -80,6 +85,7 @@ export const privacyRoutes: Route[] = [
   } },
   { method: "GET", path: "/privacy-exports/{token}", access: owners, async handler(context) {
     const a = identify(context);
+    await throttle(context, "privacy-export-read", a.branchId, 10, "ip");
     const artifact = await context.db.one<{ member_id: string; snapshot: unknown[] }>(`
       SELECT member_id,snapshot FROM forge.export_artifacts WHERE branch_id=$1 AND token_hash=$2
         AND expires_at>now() AND deleted_at IS NULL AND snapshot IS NOT NULL
@@ -93,7 +99,7 @@ export const privacyRoutes: Route[] = [
     const items = await context.db.rows(`
       SELECT id,detected_at AS "detectedAt",category,entity_type AS "entityType",entity_id AS "entityId",
         details::text AS "detailsJson",status,resolution_note AS "resolutionNote"
-      FROM forge.reconciliation_incidents WHERE branch_id=$1 ORDER BY detected_at DESC,id
+      FROM forge.reconciliation_incidents WHERE branch_id=$1 ORDER BY detected_at DESC,id LIMIT 500
     `, [identify(context).branchId]);
     return { items };
   } },

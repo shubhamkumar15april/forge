@@ -5,6 +5,7 @@ import { addDays, gymDay } from "../domain/dates";
 import { audit } from "../services/audit";
 import { conflict, forbidden, invalid, missing } from "../api/problem";
 import { created, etag, identify, type Context, type Route } from "../api/context";
+import { decodeKeysetCursor, finalizeKeysetPage, ilikePattern } from "../api/pagination";
 import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { idempotent } from "../services/idempotency";
@@ -63,17 +64,22 @@ async function createInvoice(context: Context) {
       unitPriceMinor: integer(line.unitPriceMinor, "unitPriceMinor"), planVersionId: optional(line.planVersionId, "planVersionId", 64),
     };
   });
-  return context.db.transaction(async () => {
+  const saveInvoice = async () => {
     const m = await member(context, memberId, { lock: true });
     if (m.status === "anonymized") conflict("Cannot invoice an anonymized member.");
     const planIds = [...new Set(lines.flatMap(line => line.planVersionId ? [line.planVersionId] : []))];
     if (planIds.length && (await context.db.rows(`
       SELECT v.id FROM forge.plan_versions v JOIN forge.plans p ON p.id=v.plan_id WHERE p.branch_id=$1 AND v.id=ANY($2::text[])
     `, [b.id, planIds])).length !== planIds.length) invalid("Invoice line plan version is outside this branch.");
-    const invoice = await recordInvoice(context, b, memberId, today, due, lines);
-    await audit(context, "invoice.created", "invoice", invoice.id, { number: invoice.number });
-    return created(context, `/invoices/${invoice.id}`, invoice);
-  });
+    const inv = await recordInvoice(context, b, memberId, today, due, lines);
+    await audit(context, "invoice.created", "invoice", inv.id, { number: inv.number });
+    return { status: 201, location: `/invoices/${inv.id}`, body: inv };
+  };
+  if (context.request.headers.get("Idempotency-Key")?.trim()) {
+    return idempotent(context, input, saveInvoice);
+  }
+  const res = await context.db.transaction(saveInvoice);
+  return created(context, res.location, res.body);
 }
 
 function amountRows(raw: unknown, required = false): Allocation[] {
@@ -258,11 +264,13 @@ async function refundPayment(context: Context) {
   });
 }
 
-const invoiceList = `i.id,i.number,i.member_id AS "memberId",i.issue_date AS "issueDate",i.due_date AS "dueDate",
+const invoiceList = `i.id,i.number,i.member_id AS "memberId",m.member_code AS "memberCode",
+  m.first_name||' '||m.last_name AS "memberName",i.issue_date AS "issueDate",i.due_date AS "dueDate",
   i.status,i.total_minor::float8 AS "totalMinor",a.net::float8 AS "allocatedMinor",
   CASE WHEN i.status='void' THEN 0 ELSE (i.total_minor-a.net)::float8 END AS "outstandingMinor",i.currency,i.version`;
 const invoiceTotals = `CROSS JOIN LATERAL (SELECT coalesce(sum(amount_minor),0) AS net FROM forge.payment_allocations WHERE invoice_id=i.id) a`;
-const paymentList = `p.id,p.member_id AS "memberId",p.amount_minor::float8 AS "amountMinor",
+const paymentList = `p.id,p.member_id AS "memberId",m.member_code AS "memberCode",
+  m.first_name||' '||m.last_name AS "memberName",p.amount_minor::float8 AS "amountMinor",
   a.net::float8 AS "netAllocatedMinor",r.net::float8 AS "refundedMinor",(p.amount_minor-a.net-r.net)::float8 AS "unallocatedMinor",
   p.currency,p.method,p.received_at AS "receivedAt",p.external_reference AS "externalReference"`;
 const paymentTotals = `CROSS JOIN LATERAL (SELECT coalesce(sum(amount_minor),0) AS net FROM forge.payment_allocations WHERE payment_id=p.id) a
@@ -270,20 +278,40 @@ const paymentTotals = `CROSS JOIN LATERAL (SELECT coalesce(sum(amount_minor),0) 
 
 export const billingRoutes: Route[] = [
   { method: "GET", path: "/invoices", access: desk, async handler(context) {
-    queryKeys(context, ["status", "memberId", "from", "to", "cursor", "limit"]);
-    const items = await context.db.rows(`
-      SELECT ${invoiceList} FROM forge.invoices i ${invoiceTotals} WHERE i.branch_id=$1
-        AND ($2::text IS NULL OR i.status=$2) AND ($3::text IS NULL OR i.member_id=$3)
-      ORDER BY i.issue_date DESC,i.id DESC LIMIT $4
-    `, [identify(context).branchId, context.query.get("status") || null, context.query.get("memberId") || null, limit(context)]);
-    return { items, nextCursor: null };
+    queryKeys(context, ["status", "memberId", "q", "from", "to", "cursor", "limit"]);
+    const a = identify(context);
+    const status = context.query.get("status")?.trim() || null;
+    const memberId = context.query.get("memberId")?.trim() || null;
+    const q = ilikePattern(context.query.get("q"));
+    const fromParam = context.query.get("from")?.trim() || null;
+    const toParam = context.query.get("to")?.trim() || null;
+    const fromDay = fromParam ? day(fromParam, "from") : null;
+    const toDay = toParam ? day(toParam, "to") : null;
+    const pageSize = limit(context);
+    const filter = JSON.stringify(["invoices", status, memberId, q, fromDay, toDay]);
+    const cursor = decodeKeysetCursor<{ issueDate: string; id: string }>(context, filter);
+    const rows = await context.db.rows<{ issueDate: string; id: string }>(`
+      SELECT ${invoiceList}
+      FROM forge.invoices i
+      LEFT JOIN forge.members m ON m.id=i.member_id AND m.branch_id=i.branch_id
+      ${invoiceTotals}
+      WHERE i.branch_id=$1
+        AND ($2::text IS NULL OR ($2='outstanding' AND i.status<>'void' AND i.total_minor>a.net) OR ($2<>'outstanding' AND i.status=$2))
+        AND ($3::text IS NULL OR i.member_id=$3)
+        AND ($4::text IS NULL OR i.number ILIKE $4 OR coalesce(m.search_text,'') ILIKE $4)
+        AND ($5::date IS NULL OR i.issue_date >= $5) AND ($6::date IS NULL OR i.issue_date <= $6)
+        AND ($7::date IS NULL OR (i.issue_date, i.id) < ($7::date, $8::text))
+      ORDER BY i.issue_date DESC,i.id DESC LIMIT $9
+    `, [a.branchId, status, memberId, q, fromDay, toDay, cursor?.issueDate ?? null, cursor?.id ?? null, pageSize + 1]);
+    return finalizeKeysetPage(rows, pageSize, context, filter, row => ({ issueDate: row.issueDate, id: row.id }));
   } },
   { method: "POST", path: "/invoices", access: desk, handler: createInvoice },
   { method: "GET", path: "/invoices/{id}", access: "session", async handler(context) {
     const a = identify(context);
     if (a.role === "trainer") forbidden("Trainers cannot access invoices.");
     const invoice = await context.db.one<{ id: string; version: number }>(`
-      SELECT ${invoiceList},i.void_reason AS "voidReason" FROM forge.invoices i ${invoiceTotals}
+      SELECT ${invoiceList},i.void_reason AS "voidReason"
+      FROM forge.invoices i LEFT JOIN forge.members m ON m.id=i.member_id AND m.branch_id=i.branch_id ${invoiceTotals}
       WHERE i.branch_id=$1 AND i.id=$2 AND (NOT $3::bool OR i.member_id=$4)
     `, [a.branchId, context.params.id, a.role === "member", a.memberId]);
     if (!invoice) missing("Invoice not found.");
@@ -310,17 +338,36 @@ export const billingRoutes: Route[] = [
     });
   } },
   { method: "GET", path: "/payments", access: desk, async handler(context) {
-    queryKeys(context, ["memberId", "from", "to", "cursor", "limit"]);
-    const items = await context.db.rows(`
-      SELECT ${paymentList} FROM forge.payments p ${paymentTotals}
-      WHERE p.branch_id=$1 AND ($2::text IS NULL OR p.member_id=$2) ORDER BY p.received_at DESC,p.id LIMIT $3
-    `, [identify(context).branchId, context.query.get("memberId") || null, limit(context)]);
-    return { items: items.map(row => ({ ...row, disclaimer })), nextCursor: null };
+    queryKeys(context, ["memberId", "q", "from", "to", "cursor", "limit"]);
+    const b = await branch(context);
+    const memberId = context.query.get("memberId")?.trim() || null;
+    const q = ilikePattern(context.query.get("q"));
+    const fromParam = context.query.get("from")?.trim() || null;
+    const toParam = context.query.get("to")?.trim() || null;
+    const fromDay = fromParam ? day(fromParam, "from") : null;
+    const toDay = toParam ? day(toParam, "to") : null;
+    const pageSize = limit(context);
+    const filter = JSON.stringify(["payments", memberId, q, fromDay, toDay]);
+    const cursor = decodeKeysetCursor<{ receivedAt: string; id: string }>(context, filter);
+    const rows = await context.db.rows<{ receivedAt: string; id: string }>(`
+      SELECT ${paymentList}
+      FROM forge.payments p
+      LEFT JOIN forge.members m ON m.id=p.member_id AND m.branch_id=p.branch_id
+      ${paymentTotals}
+      WHERE p.branch_id=$1 AND ($2::text IS NULL OR p.member_id=$2)
+        AND ($3::text IS NULL OR p.id ILIKE $3 OR coalesce(p.external_reference,'') ILIKE $3 OR coalesce(m.search_text,'') ILIKE $3)
+        AND ($4::date IS NULL OR (p.received_at AT TIME ZONE $6)::date >= $4)
+        AND ($5::date IS NULL OR (p.received_at AT TIME ZONE $6)::date <= $5)
+        AND ($7::timestamptz IS NULL OR (p.received_at, p.id) < ($7::timestamptz, $8::text))
+      ORDER BY p.received_at DESC,p.id DESC LIMIT $9
+    `, [b.id, memberId, q, fromDay, toDay, b.timeZone, cursor?.receivedAt ?? null, cursor?.id ?? null, pageSize + 1]);
+    const page = finalizeKeysetPage(rows, pageSize, context, filter, row => ({ receivedAt: row.receivedAt, id: row.id }));
+    return { items: page.items.map(row => ({ ...row, disclaimer })), nextCursor: page.nextCursor };
   } },
   { method: "POST", path: "/payments", access: desk, handler: createPayment },
   { method: "GET", path: "/payments/{id}", access: desk, async handler(context) {
     const payment = await context.db.one<{ id: string }>(`
-      SELECT ${paymentList} FROM forge.payments p ${paymentTotals} WHERE p.id=$1 AND p.branch_id=$2
+      SELECT ${paymentList} FROM forge.payments p LEFT JOIN forge.members m ON m.id=p.member_id AND m.branch_id=p.branch_id ${paymentTotals} WHERE p.id=$1 AND p.branch_id=$2
     `, [context.params.id, identify(context).branchId]);
     if (!payment) missing("Payment not found.");
     const allocations = await context.db.rows(`

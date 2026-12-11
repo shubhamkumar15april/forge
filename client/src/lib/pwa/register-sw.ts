@@ -49,8 +49,15 @@ export function useServiceWorkerUpdate() {
 
   const applyUpdate = () => {
     if (updateReady?.waiting) {
+      let reloaded = false;
+      const finish = () => {
+        if (reloaded) return;
+        reloaded = true;
+        window.location.reload();
+      };
+      navigator.serviceWorker.addEventListener("controllerchange", finish, { once: true });
+      window.setTimeout(finish, 1500);
       updateReady.waiting.postMessage({ type: "SKIP_WAITING" });
-      window.location.reload();
     }
   };
 

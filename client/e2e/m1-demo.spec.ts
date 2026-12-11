@@ -218,9 +218,22 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await expect(page.getByRole("link", { name: /Locations & Branches/ })).toBeVisible();
     await expect(page.getByRole("link", { name: /Gym Desk Layout/ })).toBeVisible();
     await page.getByRole("link", { name: /Appearance & Menu/ }).click();
-    await expect(page).toHaveURL(/\/settings\?section=appearance$/);
-    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
+    await expect(page.getByRole("heading", { name: /Settings/ })).toBeVisible();
     await expect(page.getByLabel("Filter settings")).toBeVisible();
+
+    // Desktop sidebar '<' / '>' collapse & expand persistence + Settings left rail collapse
+    await page.getByRole("button", { name: "Collapse sidebar" }).click();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+    await page.reload();
+    await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
+    await page.getByRole("button", { name: "Expand sidebar" }).click();
+    await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
+
+    await page.getByRole("button", { name: "Collapse settings menu" }).click();
+    await expect(page.getByRole("button", { name: "Expand settings menu" })).toBeVisible();
+    await page.getByRole("button", { name: "Expand settings menu" }).click();
+
     await page.getByRole("button", { name: "Pin" }).first().click();
     await expect(page.getByText("Pinned", { exact: true }).first()).toBeVisible();
     await page.getByRole("button", { name: "Reset UI defaults" }).click();

@@ -1,6 +1,6 @@
 import { branch } from "./branches";
 import { desk, management, owners, staff } from "../domain/access";
-import { queryKeys, choice, day, instant, integer, json, optional, string, type Data } from "../api/input";
+import { queryKeys, limit, choice, day, instant, integer, json, optional, string, type Data } from "../api/input";
 import { audit } from "../services/audit";
 import { created, etag, identify, matchVersion, type Context, type Route } from "../api/context";
 import { gymDay } from "../domain/dates";
@@ -74,8 +74,8 @@ async function listPlans(context: Context) {
     SELECT p.id,p.name,p.description,p.active,p.version,
       coalesce((SELECT jsonb_agg(to_jsonb(r) ORDER BY r."versionNo") FROM
         (SELECT ${versionFields} FROM forge.plan_versions v WHERE v.plan_id=p.id) r),'[]') AS versions
-    FROM forge.plans p WHERE p.branch_id=$1 ORDER BY p.name,p.id
-  `, [branchId]);
+    FROM forge.plans p WHERE p.branch_id=$1 ORDER BY p.name,p.id LIMIT $2
+  `, [branchId, limit(context, 100)]);
   return { items, nextCursor: null };
 }
 
@@ -121,7 +121,7 @@ async function createPlan(context: Context) {
 export const catalogRoutes: Route[] = [
   { method: "GET", path: "/trainers", access: desk, async handler(context) {
     queryKeys(context, ["cursor", "limit"]);
-    const items = await context.db.rows("SELECT id,name,specialty,phone,email,status,version FROM forge.trainers WHERE branch_id=$1 ORDER BY name,id", [identify(context).branchId]);
+    const items = await context.db.rows("SELECT id,name,specialty,phone,email,status,version FROM forge.trainers WHERE branch_id=$1 ORDER BY name,id LIMIT $2", [identify(context).branchId, limit(context, 100)]);
     return { items, nextCursor: null };
   } },
   { method: "GET", path: "/trainers/{id}", access: staff, async handler(context) {

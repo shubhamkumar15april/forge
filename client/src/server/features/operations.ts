@@ -1,9 +1,10 @@
 import { branch } from "./branches";
-import { desk, management, staff } from "../domain/access";
+import { desk, management, type Role } from "../domain/access";
 import { limit, queryKeys, choice, day, instant, integer, json, optional, string } from "../api/input";
 import { audit } from "../services/audit";
 import { conflict, forbidden, invalid, missing } from "../api/problem";
 import { created, etag, identify, matchVersion, type Context, type Route } from "../api/context";
+import { decodeKeysetCursor, finalizeKeysetPage, ilikePattern } from "../api/pagination";
 import { gymDay } from "../domain/dates";
 import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
@@ -14,15 +15,34 @@ const queryDay = (context: Context, key: string) => {
 };
 
 async function expenses(context: Context) {
-  queryKeys(context, ["from", "to", "category", "cursor", "limit"]);
-  const items = await context.db.rows<{ amountMinor: number }>(`
-    SELECT id,category,amount_minor::float8 AS "amountMinor",currency,expense_date AS "expenseDate",supplier,reference,
+  queryKeys(context, ["from", "to", "category", "q", "cursor", "limit"]);
+  const a = identify(context);
+  const fromDay = queryDay(context, "from");
+  const toDay = queryDay(context, "to");
+  const category = context.query.get("category") || null;
+  const q = ilikePattern(context.query.get("q"));
+  const pageSize = limit(context);
+  const filter = JSON.stringify(["expenses", fromDay, toDay, category, q]);
+  const cursor = decodeKeysetCursor<{ expenseDate: string; createdAt: string; id: string }>(context, filter);
+  const rows = await context.db.rows<{ amountMinor: number; expenseDate: string; createdAt: string; id: string }>(`
+    SELECT id,category,amount_minor::float8 AS "amountMinor",currency,expense_date AS "expenseDate",created_at AS "createdAt",supplier,reference,
       reverses_expense_id AS "reversesExpenseId",reversal_reason AS "reversalReason"
     FROM forge.expenses WHERE branch_id=$1 AND ($2::date IS NULL OR expense_date >= $2)
       AND ($3::date IS NULL OR expense_date <= $3) AND ($4::text IS NULL OR category=$4)
-    ORDER BY expense_date DESC,created_at DESC,id LIMIT $5
-  `, [identify(context).branchId, queryDay(context, "from"), queryDay(context, "to"), context.query.get("category") || null, limit(context)]);
-  return { items, netTotalMinor: items.reduce((sum, expense) => sum + expense.amountMinor, 0), nextCursor: null };
+      AND ($5::text IS NULL OR (category||' '||supplier||' '||coalesce(reference,'')) ILIKE $5)
+      AND ($6::date IS NULL OR (expense_date, created_at, id) < ($6::date, $7::timestamptz, $8::text))
+    ORDER BY expense_date DESC,created_at DESC,id DESC LIMIT $9
+  `, [a.branchId, fromDay, toDay, category, q, cursor?.expenseDate ?? null, cursor?.createdAt ?? null, cursor?.id ?? null, pageSize + 1]);
+  const page = finalizeKeysetPage(rows, pageSize, context, filter, row => ({
+    expenseDate: row.expenseDate,
+    createdAt: row.createdAt,
+    id: row.id,
+  }));
+  return {
+    items: page.items,
+    netTotalMinor: page.items.reduce((sum, expense) => sum + expense.amountMinor, 0),
+    nextCursor: page.nextCursor,
+  };
 }
 
 async function createExpense(context: Context) {
@@ -70,16 +90,24 @@ async function reverseExpense(context: Context) {
 }
 
 async function inventory(context: Context) {
-  queryKeys(context, ["cursor", "limit"]);
-  const items = await context.db.rows(`
+  queryKeys(context, ["q", "cursor", "limit"]);
+  const a = identify(context);
+  const q = ilikePattern(context.query.get("q"));
+  const pageSize = limit(context, 100);
+  const filter = JSON.stringify(["inventory", q]);
+  const cursor = decodeKeysetCursor<{ name: string; id: string }>(context, filter);
+  const rows = await context.db.rows<{ name: string; id: string }>(`
     SELECT i.id,i.name,i.category,i.unit,i.reorder_threshold AS "reorderThreshold",i.supplier,
       i.unit_cost_minor::float8 AS "unitCostMinor",i.currency,i.version,on_hand.qty::float8 AS "onHand",
       CASE WHEN on_hand.qty<=0 THEN 'out' WHEN on_hand.qty<=i.reorder_threshold THEN 'low' ELSE 'ok' END AS status
     FROM forge.inventory_items i CROSS JOIN LATERAL (SELECT coalesce(sum(delta),0) AS qty
       FROM forge.inventory_movements WHERE item_id=i.id AND branch_id=i.branch_id) on_hand
-    WHERE i.branch_id=$1 ORDER BY i.name,i.id LIMIT $2
-  `, [identify(context).branchId, limit(context, 100)]);
-  return { items, nextCursor: null };
+    WHERE i.branch_id=$1
+      AND ($2::text IS NULL OR (i.name||' '||i.category||' '||i.supplier) ILIKE $2)
+      AND ($3::text IS NULL OR (i.name, i.id) > ($3::text, $4::text))
+    ORDER BY i.name,i.id LIMIT $5
+  `, [a.branchId, q, cursor?.name ?? null, cursor?.id ?? null, pageSize + 1]);
+  return finalizeKeysetPage(rows, pageSize, context, filter, row => ({ name: row.name, id: row.id }));
 }
 
 async function createInventory(context: Context) {
@@ -188,7 +216,9 @@ async function editMaintenance(context: Context) {
       SELECT id,version,status,assignee_user_id FROM forge.maintenance_tasks WHERE id=$1 AND branch_id=$2 FOR UPDATE
     `, [context.params.id, a.branchId]);
     if (!task) missing("Maintenance task not found.");
-    if (a.role === "trainer" && a.userId !== task.assignee_user_id) forbidden("Trainers may only update tasks assigned to them.");
+    if (!management.some(role => a.role === role) && a.userId !== task.assignee_user_id) {
+      forbidden("Only management or the assigned trainer may update maintenance tasks.");
+    }
     matchVersion(context, task.version);
     const status = input.status == null ? task.status : choice(input.status, "status", ["open", "in_progress", "done"]);
     const target = input.assigneeUserId != null && management.some(role => a.role === role)
@@ -233,6 +263,8 @@ async function writeAnnouncement(context: Context, edit: boolean) {
   });
 }
 
+const maintenanceAccess: readonly Role[] = ["owner", "manager", "trainer"];
+
 export const operationRoutes: Route[] = [
   { method: "GET", path: "/expenses", access: management, handler: expenses },
   { method: "POST", path: "/expenses", access: management, handler: createExpense },
@@ -240,22 +272,22 @@ export const operationRoutes: Route[] = [
   { method: "GET", path: "/inventory", access: desk, handler: inventory },
   { method: "POST", path: "/inventory", access: management, handler: createInventory },
   { method: "POST", path: "/inventory/{id}/movements", access: management, handler: moveInventory },
-  { method: "GET", path: "/assets", access: staff, async handler(context) {
-    const items = await context.db.rows(`SELECT ${assetFields},serial_number AS "serialNumber" FROM forge.assets WHERE branch_id=$1 ORDER BY asset_tag,id`, [identify(context).branchId]);
+  { method: "GET", path: "/assets", access: maintenanceAccess, async handler(context) {
+    const items = await context.db.rows(`SELECT ${assetFields},serial_number AS "serialNumber" FROM forge.assets WHERE branch_id=$1 ORDER BY asset_tag,id LIMIT $2`, [identify(context).branchId, limit(context, 100, 200)]);
     return { items, nextCursor: null };
   } },
   { method: "POST", path: "/assets", access: management, handler: context => writeAsset(context, false) },
   { method: "PATCH", path: "/assets/{id}", access: management, handler: context => writeAsset(context, true) },
-  { method: "GET", path: "/maintenance", access: staff, async handler(context) {
+  { method: "GET", path: "/maintenance", access: maintenanceAccess, async handler(context) {
     const b = await branch(context);
     const items = await context.db.rows(`
       SELECT id,asset_id AS "assetId",description,due_on AS "dueOn",status,assignee_user_id AS "assigneeUserId",
-        status<>'done' AND due_on<$2 AS overdue,version FROM forge.maintenance_tasks WHERE branch_id=$1 ORDER BY due_on,id
-    `, [b.id, gymDay(b.timeZone)]);
+        status<>'done' AND due_on<$2 AS overdue,version FROM forge.maintenance_tasks WHERE branch_id=$1 ORDER BY due_on,id LIMIT $3
+    `, [b.id, gymDay(b.timeZone), limit(context, 100, 200)]);
     return { items, nextCursor: null };
   } },
   { method: "POST", path: "/maintenance", access: management, handler: createMaintenance },
-  { method: "PATCH", path: "/maintenance/{id}", access: staff, handler: editMaintenance },
+  { method: "PATCH", path: "/maintenance/{id}", access: maintenanceAccess, handler: editMaintenance },
   { method: "GET", path: "/announcements", access: "session", async handler(context) {
     const a = identify(context);
     const items = await context.db.rows(`
@@ -264,8 +296,8 @@ export const operationRoutes: Route[] = [
         $2::text IN ('owner','manager') OR (publish_at<=now() AND (expires_at IS NULL OR expires_at>now())
           AND (audience='members' OR ($2='trainer' AND audience='trainers') OR ($2<>'member' AND audience='all_staff')))
       )
-      ORDER BY publish_at DESC,id
-    `, [a.branchId, a.role]);
+      ORDER BY publish_at DESC,id LIMIT $3
+    `, [a.branchId, a.role, limit(context, 100)]);
     return { items, nextCursor: null };
   } },
   { method: "POST", path: "/announcements", access: management, handler: context => writeAnnouncement(context, false) },

@@ -6,6 +6,39 @@
 }
 
 :root {
+  --color-bg-canvas: #EEF0FA;
+  --color-backdrop-primary: #B8ADFF;
+  --color-backdrop-secondary: #A5E5FF;
+  --color-bg-sidebar: #FFFFFF;
+  --color-bg-surface: #FFFFFF;
+  --color-bg-subtle: #EEEDF6;
+  --color-bg-hover: #E5E3F2;
+  --color-border: #DDDDED;
+  --color-border-strong: #C9C7DC;
+  --color-scrim: #151226;
+  --color-text-primary: #14131E;
+  --color-text-secondary: #535268;
+  --color-accent: #5B4FD6;
+  --color-accent-hover: #4A3EC4;
+  --color-accent-ink: #FFFFFF;
+  --color-accent-text: #4B3EC4;
+  --color-accent-tint: #5B4FD6;
+  --color-chart: #5B4FD6;
+  --color-success: #15803D;
+  --color-success-bg: #ECFDF5;
+  --color-success-text: #047857;
+  --color-warning: #B45309;
+  --color-warning-bg: #FFFBEB;
+  --color-warning-text: #B45309;
+  --color-danger: #B91C1C;
+  --color-danger-bg: #FEF2F2;
+  --color-danger-text: #B91C1C;
+  --color-danger-solid: #DC2626;
+  --color-danger-ink: #FFFFFF;
+  --color-info: #1D4ED8;
+  --color-info-bg: #EFF6FF;
+  --color-info-text: #1D4ED8;
+  --glass-transparency: 56%;
   --accent-tint-opacity: 12%;
   --backdrop-primary-strength: 64%;
   --backdrop-secondary-strength: 72%;
@@ -20,6 +53,39 @@
 }
 
 html.dark {
+  --color-bg-canvas: #10111C;
+  --color-backdrop-primary: #6754D0;
+  --color-backdrop-secondary: #257589;
+  --color-bg-sidebar: #161726;
+  --color-bg-surface: #1B1C2B;
+  --color-bg-subtle: #242538;
+  --color-bg-hover: #303148;
+  --color-border: #37394E;
+  --color-border-strong: #50526B;
+  --color-scrim: #090912;
+  --color-text-primary: #F4F4F8;
+  --color-text-secondary: #ACADC4;
+  --color-accent: #D9CFFF;
+  --color-accent-hover: #E6DFFF;
+  --color-accent-ink: #171422;
+  --color-accent-text: #C5B9FF;
+  --color-accent-tint: #7C6FD6;
+  --color-chart: #D9CFFF;
+  --color-success: #34D399;
+  --color-success-bg: #19332F;
+  --color-success-text: #6EE7B7;
+  --color-warning: #FBBF24;
+  --color-warning-bg: #352C24;
+  --color-warning-text: #FCD34D;
+  --color-danger: #F87171;
+  --color-danger-bg: #35242F;
+  --color-danger-text: #FCA5A5;
+  --color-danger-solid: #DC2626;
+  --color-danger-ink: #FFFFFF;
+  --color-info: #93C5FD;
+  --color-info-bg: #252640;
+  --color-info-text: #D9CFFF;
+  --glass-transparency: 56%;
   --accent-tint-opacity: 24%;
   --backdrop-primary-strength: 54%;
   --backdrop-secondary-strength: 42%;
@@ -38,17 +104,21 @@ html.dark {
 
   .glass-panel {
     background-color: var(--color-bg-surface);
-    background-color: color-mix(in srgb, var(--color-bg-surface), transparent calc(var(--glass-transparency) * 0.67));
+    background-color: color-mix(in srgb, var(--color-bg-surface), transparent calc(var(--glass-transparency) * 0.45));
   }
 
   .glass-navigation {
     background-color: var(--color-bg-sidebar);
-    background-color: color-mix(in srgb, var(--color-bg-sidebar), transparent calc(var(--glass-transparency) * 0.55));
+    background-color: color-mix(in srgb, var(--color-bg-sidebar), transparent calc(var(--glass-transparency) * 0.4));
   }
 
   .glass-popover {
     background-color: var(--color-bg-surface);
-    background-color: color-mix(in srgb, var(--color-bg-surface), transparent calc(var(--glass-transparency) * 0.22));
+    background-color: color-mix(in srgb, var(--color-bg-surface) 97%, transparent);
+    border-color: var(--color-border-strong);
+    -webkit-backdrop-filter: blur(24px) saturate(140%);
+    backdrop-filter: blur(24px) saturate(140%);
+    box-shadow: 0 20px 50px color-mix(in srgb, var(--color-scrim) 22%, transparent), inset 0 1px 0 var(--glass-sheen);
   }
 }
 
@@ -94,23 +164,35 @@ html.dark {
     font-family: inherit;
   }
 
-  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]),
+  input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="range"]):not([type="color"]),
   select,
   textarea {
-    background-color: var(--color-bg-subtle);
+    background-color: var(--color-bg-surface);
     color: var(--color-text-primary);
-    border-color: var(--color-border);
+    border-color: var(--color-border-strong);
+  }
+
+  input:disabled,
+  select:disabled,
+  textarea:disabled {
+    opacity: 0.6;
+    cursor: not-allowed;
   }
 
   input::placeholder,
   textarea::placeholder {
     color: var(--color-text-secondary);
-    opacity: 0.78;
+    opacity: 0.92;
   }
 
   input[type="checkbox"],
   input[type="radio"] {
     accent-color: var(--color-accent);
+  }
+
+  input[type="password"]::-ms-reveal,
+  input[type="password"]::-ms-clear {
+    display: none;
   }
 
   option {
@@ -149,4 +231,20 @@ html.dark {
 
 *::-webkit-scrollbar-thumb:hover {
   background-color: var(--color-text-secondary);
+}
+
+@media print {
+  aside,
+  header,
+  .no-print {
+    display: none !important;
+  }
+
+  body,
+  main {
+    background: #ffffff !important;
+    color: #111827 !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
 }

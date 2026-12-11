@@ -6,13 +6,15 @@ The Next.js App Router serves the UI and the `/api/v1` endpoints from one origin
 
 | Directory | Responsibility |
 | --- | --- |
-| `client/src/app/api` | Next.js route handlers and the application health endpoint |
-| `client/src/server/api` | Route registration and matching, session and role enforcement, request validation, and HTTP responses |
+| `client/src/app` | Next.js App Router organized by domain Route Groups (`(auth)`, `(operations)`, `(revenue)`, `(training)`, `(admin)`, `(portal)`, `(system)`) and `/api` entrypoints |
+| `client/src/components` | Layered frontend UI (`ui/` design primitives, `layout/` shell & page chrome, `members/` member selectors & badges, `dashboard/`, `settings/`) |
+| `client/src/server/api` | Route registration and matching, session and role enforcement, request validation, keyset pagination, and HTTP responses |
 | `client/src/server/features` | Branch-scoped operations for members, memberships, billing, classes, staff, reports, and privacy |
 | `client/src/server/features/identity` | Setup, sign-in, password changes, branch switching, session lifecycle, and MFA |
 | `client/src/server/domain` | Roles and branch-local date helpers shared across features |
 | `client/src/server/services` | Audit logging and transactional idempotency shared across features |
-| `client/src/server/platform` | PostgreSQL connections, Supabase Auth clients, and cryptographic primitives |
+| `client/src/server/platform` | PostgreSQL connections (with nested `SAVEPOINT` transactions), Supabase Auth clients, and cryptographic primitives |
+| `client/src/__tests__` | Vitest suites separated by runtime layer (`server/` API & security suites, `ui/` frontend & store suites) |
 | `supabase/` | PostgreSQL migrations and routines, the CSV preview function, and privacy recovery SQL |
 
 Add an HTTP operation to its feature’s route definitions and update OpenAPI. The API entry point delegates to the dispatcher, which matches the method and path, checks CSRF and access, and passes the request context to the operation. The contract test checks the registered operations against `docs/openapi.json`.

@@ -13,6 +13,7 @@ import { badLogin, normalizedEmail, providerPassword, provisionAccount, throttle
 import { issue, logout, refreshCsrf, sessionCookie, sessionUser, switchBranch, type User } from "./session";
 
 async function setup(context: Context) {
+  await throttle(context, "setup");
   const body = await json(context);
   const branch = object(body.branch);
   const owner = object(body.owner);
@@ -61,18 +62,26 @@ async function setup(context: Context) {
 }
 
 async function login(context: Context) {
-  await throttle(context, "auth");
   const body = await json(context);
   const email = normalizedEmail(body.email);
+  await throttle(context, "auth-ip", "", 10, "ip");
+  await throttle(context, "auth", email);
   const password = body.password;
   if (typeof password !== "string" || !password.length || password.length > 256) invalid("Enter a valid password.");
   const account = await context.db.one<User>(`
     SELECT id,auth_user_id,display_name,email,role,status,mfa_enabled,must_change_password,locked_until,auth_change_pending,auth_self_change
     FROM forge.users WHERE lower(email)=$1
   `, [email]);
-  if (!account || account.status !== "active" || (account.auth_change_pending && !account.auth_self_change) || !roles.includes(account.role)
-    || (account.locked_until && +account.locked_until > Date.now())) badLogin();
   const provider = authClient(context);
+  if (!account || account.status !== "active" || (account.auth_change_pending && !account.auth_self_change) || !roles.includes(account.role)
+    || (account.locked_until && +account.locked_until > Date.now())) {
+    // Burn an equivalent password verification round-trip to prevent user-existence timing leaks.
+    await provider.signInWithPassword({
+      email: `invalid-${hash(email).slice(0, 16)}@invalid.forge.local`,
+      password: providerPassword(password),
+    }).catch(() => undefined);
+    badLogin();
+  }
   const { data, error } = await provider.signInWithPassword({ email, password: providerPassword(password) });
   if (error || !data.session || data.user?.id !== account.auth_user_id) {
     if (error?.status === 429) throw new Problem(429, "rate-limit-exceeded", "Try signing in again shortly.");
@@ -133,6 +142,7 @@ async function login(context: Context) {
 
 async function changePassword(context: Context) {
   const user = identify(context);
+  await throttle(context, "change-password", user.userId);
   const body = await json(context);
   const newPassword = validatePassword(body.newPassword);
   if (typeof body.currentPassword !== "string" || body.currentPassword.length > 256) invalid("Enter the current password.");
@@ -153,16 +163,16 @@ async function changePassword(context: Context) {
     await context.db.rows("UPDATE forge.mfa_challenges SET consumed_at=now() WHERE user_id=$1 AND consumed_at IS NULL", [user.userId]);
   });
   context.cookie(sessionCookie, "", 0);
+  const updated = await authAdmin().updateUserById(user.authUserId, {
+    password: providerPassword(newPassword), app_metadata: { forge_password_change: operation },
+  });
+  if (updated.error) {
+    if (updated.error.status === 422) invalid("Supabase rejected the new password.");
+    throw new Problem(503, "auth-unavailable", "Supabase Auth is temporarily unavailable.");
+  }
   await context.db.transaction(async () => {
     const pending = await context.db.one("SELECT id FROM forge.users WHERE id=$1 AND auth_self_change=$2 AND auth_change_pending FOR UPDATE", [user.userId, operation]);
     if (!pending) conflict("The password change state changed. Sign in again to continue.");
-    const updated = await authAdmin().updateUserById(user.authUserId, {
-      password: providerPassword(newPassword), app_metadata: { forge_password_change: operation },
-    });
-    if (updated.error) {
-      if (updated.error.status === 422) invalid("Supabase rejected the new password.");
-      throw new Problem(503, "auth-unavailable", "Supabase Auth is temporarily unavailable.");
-    }
     await context.db.rows(`
       UPDATE forge.users SET must_change_password=false,auth_change_pending=false,auth_self_change=NULL,auth_password_version=$2 WHERE id=$1
     `, [user.userId, operation]);

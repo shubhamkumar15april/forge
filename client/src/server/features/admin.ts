@@ -1,14 +1,15 @@
 import { management, desk, owners, roles, type Role } from "../domain/access";
-import { jsonObjectString, queryKeys, limit, choice, integer, json, object, optional, string, type Data } from "../api/input";
+import { jsonObjectString, queryKeys, limit, choice, day, integer, json, object, optional, string, type Data } from "../api/input";
 import { branch, branchProjection, type Branch, defaultPolicies } from "./branches";
 import { audit } from "../services/audit";
 import { conflict, forbidden, invalid, missing, Problem } from "../api/problem";
 import { created, etag, identify, matchVersion, type Context, type Route } from "../api/context";
+import { decodeKeysetCursor, finalizeKeysetPage, ilikePattern } from "../api/pagination";
 import { gymDay } from "../domain/dates";
 import { id, signature, token } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { authAdmin } from "../platform/supabase-auth";
-import { normalizedEmail, provisionAccount } from "./identity/credentials";
+import { normalizedEmail, provisionAccount, throttle } from "./identity/credentials";
 
 function branchInput(body: Data, fallback: Branch) {
   const name = body.name == null ? fallback.name : string(body.name, "name", 200);
@@ -26,38 +27,107 @@ function branchInput(body: Data, fallback: Branch) {
 async function settings(context: Context) {
   queryKeys(context, []);
   const b = await branch(context);
-  const prefs = await context.db.rows<{ key: string; value: string }>(
-    "SELECT key,value::text FROM forge.settings WHERE branch_id=$1 AND key IN ('policies','workspace_preferences')", [b.id],
-  );
+  const [prefs, bio, providers] = await Promise.all([
+    context.db.rows<{ key: string; value: string }>(
+      "SELECT key,value::text FROM forge.settings WHERE branch_id=$1 AND key IN ('policies','workspace_preferences')",
+      [b.id],
+    ),
+    context.db.one<{ enabled: boolean; last_error: string | null }>(
+      "SELECT enabled, last_error FROM forge.biometric_connectors WHERE branch_id=$1",
+      [b.id],
+    ).catch(() => undefined),
+    context.db.rows<{ category: string; provider: string; enabled: boolean; last_error: string | null }>(
+      "SELECT category, provider, enabled, last_error FROM forge.provider_connectors WHERE branch_id=$1",
+      [b.id],
+    ).catch(() => []),
+  ]);
   etag(context, b.version);
+  const byCat = new Map(providers.map(p => [p.category, p]));
+  const payment = byCat.get("payment");
+  const messaging = byCat.get("messaging");
+  const accounting = byCat.get("accounting");
+  const bioConnected = Boolean(bio?.enabled);
   return {
     branch: { id: b.id, name: b.name, timeZone: b.timeZone, currency: b.currency, defaultCountryCode: b.defaultCountryCode, financialYearStartMonth: b.financialYearStartMonth, version: b.version },
     policiesJson: prefs.find(row => row.key === "policies")?.value ?? "{}",
     preferencesJson: prefs.find(row => row.key === "workspace_preferences")?.value ?? "{}",
     integrations: [
-      { name: "Payment provider", status: "Not connected", missing: "Provider credentials and webhook secret (M5)" },
-      { name: "SMS / WhatsApp / email", status: "Not connected", missing: "Channel provider credentials and consent templates (M5)" },
-      { name: "Biometric / door devices", status: "Not connected", missing: "Device gateway configuration (M5)" },
-      { name: "Accounting export", status: "Not connected", missing: "Accountant format profile (M5)" },
+      {
+        name: "Payment provider",
+        status: payment?.enabled ? "Connected" : "Not connected",
+        missing: payment?.enabled ? (payment.last_error ?? null) : "Provider credentials and webhook secret (M5)",
+      },
+      {
+        name: "SMS / WhatsApp / email",
+        status: messaging?.enabled ? "Connected" : "Not connected",
+        missing: messaging?.enabled ? (messaging.last_error ?? null) : "Channel provider credentials and consent templates (M5)",
+      },
+      {
+        name: "Biometric / door devices",
+        status: bioConnected ? "Connected" : "Not connected",
+        missing: bioConnected ? (bio?.last_error ?? null) : "TimeWatch iDMS gateway configuration (M5)",
+      },
+      {
+        name: "Accounting export",
+        status: accounting?.enabled ? "Connected" : "Not connected",
+        missing: accounting?.enabled ? (accounting.last_error ?? null) : "Accountant format profile (M5)",
+      },
     ],
   };
 }
 
 async function overview(context: Context) {
+  queryKeys(context, []);
   const a = identify(context);
   const b = await branch(context);
   const today = gymDay(b.timeZone);
   const totals = await context.db.one(`
     SELECT
       (SELECT count(*)::int FROM forge.attendance WHERE branch_id=$1 AND gym_day=$2) AS "checkInsToday",
+      (SELECT count(DISTINCT member_id)::int FROM forge.attendance WHERE branch_id=$1 AND gym_day=$2) AS "distinctCheckInsToday",
       (SELECT count(DISTINCT member_id)::int FROM forge.memberships WHERE branch_id=$1 AND status='active'
         AND start_date <= $2 AND end_date >= $2) AS "activeMembers",
+      (SELECT count(DISTINCT member_id)::int FROM forge.memberships WHERE branch_id=$1 AND status='frozen') AS "frozenMembers",
       (SELECT count(*)::int FROM forge.classes WHERE branch_id=$1 AND status='scheduled'
         AND starts_at >= ($2::date::timestamp AT TIME ZONE $3)
         AND starts_at < (($2::date+1)::timestamp AT TIME ZONE $3)) AS "classesToday",
-      ((SELECT coalesce(sum(total_minor),0) FROM forge.invoices WHERE branch_id=$1 AND status <> 'void')
-        - (SELECT coalesce(sum(a.amount_minor),0) FROM forge.payment_allocations a
-          JOIN forge.invoices i ON i.id=a.invoice_id WHERE a.branch_id=$1 AND i.status <> 'void'))::float8 AS "outstandingMinor",
+      (SELECT count(*)::int FROM forge.classes WHERE branch_id=$1 AND status='scheduled' AND trainer_id IS NULL
+        AND starts_at >= ($2::date::timestamp AT TIME ZONE $3)
+        AND starts_at < (($2::date+1)::timestamp AT TIME ZONE $3)) AS "unassignedClassesTodayCount",
+      coalesce((
+        SELECT sum(i.total_minor - coalesce(a.allocated, 0))
+        FROM forge.invoices i
+        LEFT JOIN LATERAL (
+          SELECT sum(pa.amount_minor) AS allocated
+          FROM forge.payment_allocations pa
+          WHERE pa.branch_id = $1 AND pa.invoice_id = i.id
+        ) a ON true
+        WHERE i.branch_id = $1 AND i.status IN ('open', 'partially_paid')
+      ), 0)::float8 AS "outstandingMinor",
+      (
+        SELECT count(*)::int
+        FROM forge.invoices i
+        WHERE i.branch_id = $1 AND i.status IN ('open', 'partially_paid')
+          AND i.total_minor > coalesce((
+            SELECT sum(pa.amount_minor) FROM forge.payment_allocations pa
+            WHERE pa.branch_id = $1 AND pa.invoice_id = i.id
+          ), 0)
+      ) AS "openInvoicesCount",
+      (
+        SELECT count(*)::int
+        FROM forge.members m
+        WHERE m.branch_id = $1 AND m.status <> 'anonymized' AND EXISTS (
+          SELECT 1 FROM (
+            SELECT s.id, s.end_date FROM forge.memberships s
+            WHERE s.branch_id = $1 AND s.member_id = m.id
+              AND s.status IN ('active', 'expired') AND s.cancel_effective_date IS NULL
+            ORDER BY s.end_date DESC, s.id LIMIT 1
+          ) r
+          WHERE abs(r.end_date - $2) <= 14
+            AND NOT EXISTS (SELECT 1 FROM forge.memberships next WHERE next.previous_membership_id = r.id)
+        )
+      ) AS "renewalsDueCount",
+      (SELECT count(*)::int FROM forge.plans WHERE branch_id=$1 AND active=true) AS "plansCount",
       (SELECT count(*)::int FROM forge.maintenance_tasks WHERE branch_id=$1 AND status <> 'done' AND due_on < $2) AS "overdueMaintenanceCount",
       (SELECT count(*)::int FROM forge.leads WHERE branch_id=$1 AND follow_up_on <= $2 AND stage NOT IN ('won','lost')) AS "followUpsDueTodayCount",
       (SELECT count(*)::int FROM forge.branches b WHERE $4::bool OR EXISTS
@@ -201,7 +271,12 @@ async function account(context: Context, lock = false, crossBranch = false): Pro
     ${lock ? "FOR UPDATE OF u" : ""}
   `, [context.params.id, actor.branchId, crossBranch && actor.role === "owner"]);
   if (!target) missing("User not found.");
-  if (actor.role === "manager" && management.some(role => target.role === role)) forbidden("Managers cannot manage Owners or other Managers.");
+  if (actor.role === "manager") {
+    if (management.some(role => target.role === role)) forbidden("Managers cannot manage Owners or other Managers.");
+    if (await context.db.one("SELECT 1 FROM forge.user_branches WHERE user_id=$1 AND branch_id<>$2 LIMIT 1", [target.id, actor.branchId])) {
+      forbidden("Only Owners can modify accounts assigned to multiple branches.");
+    }
+  }
   return target;
 }
 
@@ -237,6 +312,7 @@ async function validateProfileLink(context: Context, role: Role, memberId: strin
 
 async function createUser(context: Context) {
   const actor = identify(context);
+  await throttle(context, "admin-account-create", actor.userId, 10, "global");
   const body = await json(context);
   const email = normalizedEmail(body.email);
   const displayName = string(body.displayName, "displayName");
@@ -245,22 +321,25 @@ async function createUser(context: Context) {
   const memberId = optional(body.memberId, "memberId", 64);
   const trainerId = optional(body.trainerId, "trainerId", 64);
   const temporaryPassword = `Tmp!${token().slice(0, 16)}`;
+  const branchIds = await selectedBranches(context, body.branchIds);
+  await validateProfileLink(context, role, memberId, trainerId, branchIds);
+  if (await context.db.one("SELECT 1 FROM forge.users WHERE lower(email)=$1", [email])) conflict("A user with this email already exists.");
+  const authUserId = await provisionAccount(context, email, temporaryPassword, signature(`create-account:${actor.userId}:${email}`));
   return context.db.transaction(async () => {
-    const branchIds = await selectedBranches(context, body.branchIds);
-    await validateProfileLink(context, role, memberId, trainerId, branchIds);
+    const validBranches = await selectedBranches(context, branchIds, false);
+    await validateProfileLink(context, role, memberId, trainerId, validBranches);
     await context.db.rows("SELECT pg_advisory_xact_lock(hashtext($1))", [`account:${email}`]);
     if (await context.db.one("SELECT 1 FROM forge.users WHERE lower(email)=$1", [email])) conflict("A user with this email already exists.");
-    const authUserId = await provisionAccount(context, email, temporaryPassword, signature(`create-account:${actor.userId}:${email}`));
     const userId = id("usr");
     await insert(context.db, "users", {
       id: userId, email, display_name: displayName, auth_user_id: authUserId, role,
       status: "active", must_change_password: true, failed_login_count: 0, security_stamp: id("sec"),
       member_id: memberId, trainer_id: trainerId, version: 1, created_at: new Date(),
     });
-    await context.db.rows("INSERT INTO forge.user_branches (user_id,branch_id) SELECT $1,unnest($2::text[])", [userId, branchIds]);
-    await audit(context, "user.created", "user", userId, { targetUserId: userId, role, branches: branchIds.join(",") });
+    await context.db.rows("INSERT INTO forge.user_branches (user_id,branch_id) SELECT $1,unnest($2::text[])", [userId, validBranches]);
+    await audit(context, "user.created", "user", userId, { targetUserId: userId, role, branches: validBranches.join(",") });
     return created(context, `/users/${userId}`, {
-      user: { id: userId, email, displayName, role, status: "active", mustChangePassword: true, version: 1, branchIds },
+      user: { id: userId, email, displayName, role, status: "active", mustChangePassword: true, version: 1, branchIds: validBranches },
       temporaryPassword,
     });
   });
@@ -268,15 +347,23 @@ async function createUser(context: Context) {
 
 async function listUsers(context: Context) {
   const a = identify(context);
-  queryKeys(context, ["scope", "limit", "cursor"]);
-  const items = await context.db.rows(`
-    SELECT ${userProjection},
-      ARRAY(SELECT branch_id FROM forge.user_branches WHERE user_id=u.id ORDER BY branch_id) AS "branchIds"
-    FROM forge.users u WHERE $1::bool OR EXISTS
-      (SELECT 1 FROM forge.user_branches WHERE user_id=u.id AND branch_id=$2)
-    ORDER BY u.created_at,u.id LIMIT $3
-  `, [a.role === "owner" && context.query.get("scope")?.toLowerCase() === "all", a.branchId, limit(context)]);
-  return { items, nextCursor: null };
+  queryKeys(context, ["scope", "q", "limit", "cursor"]);
+  const scopeAll = a.role === "owner" && context.query.get("scope")?.toLowerCase() === "all";
+  const q = ilikePattern(context.query.get("q"));
+  const pageSize = limit(context);
+  const filter = JSON.stringify(["users", scopeAll, q]);
+  const cursor = decodeKeysetCursor<{ createdAt: string; id: string }>(context, filter);
+  const rows = await context.db.rows<{ createdAt: string; id: string }>(`
+    SELECT ${userProjection},u.created_at AS "createdAt",
+      ARRAY(SELECT ub.branch_id FROM forge.user_branches ub WHERE ub.user_id=u.id
+        AND ($1::bool OR ub.branch_id=$2) ORDER BY ub.branch_id) AS "branchIds"
+    FROM forge.users u WHERE ($1::bool OR EXISTS
+      (SELECT 1 FROM forge.user_branches WHERE user_id=u.id AND branch_id=$2))
+      AND ($3::text IS NULL OR (u.display_name||' '||u.email) ILIKE $3)
+      AND ($4::timestamptz IS NULL OR (u.created_at, u.id) > ($4::timestamptz, $5::text))
+    ORDER BY u.created_at,u.id LIMIT $6
+  `, [scopeAll, a.branchId, q, cursor?.createdAt ?? null, cursor?.id ?? null, pageSize + 1]);
+  return finalizeKeysetPage(rows, pageSize, context, filter, row => ({ createdAt: row.createdAt, id: row.id }));
 }
 
 async function changeBranches(context: Context) {
@@ -343,6 +430,8 @@ async function changeStatus(context: Context, enabled: boolean) {
 }
 
 async function resetPassword(context: Context) {
+  const actor = identify(context);
+  await throttle(context, "admin-password-reset", actor.userId, 10, "global");
   const operation = id("pw");
   const target = await context.db.transaction(async () => {
     const locked = await account(context, true);
@@ -355,16 +444,16 @@ async function resetPassword(context: Context) {
     return { id: locked.id, authUserId: locked.authUserId };
   });
   const temporaryPassword = `Tmp!${token().slice(0, 16)}`;
+  const updated = await authAdmin().updateUserById(target.authUserId, {
+    password: temporaryPassword, app_metadata: { forge_password_change: operation },
+  });
+  if (updated.error) throw new Problem(503, "auth-unavailable", "Password reset is pending. Retry from Accounts.");
   return context.db.transaction(async () => {
     const pending = await account(context, true);
     if (pending.authUserId !== target.authUserId) conflict("The linked identity changed. Retry from Accounts.");
     if (!await context.db.one("SELECT 1 FROM forge.users WHERE id=$1 AND security_stamp=$2 AND auth_change_pending", [target.id, operation])) {
       conflict("Another password reset superseded this request.");
     }
-    const updated = await authAdmin().updateUserById(target.authUserId, {
-      password: temporaryPassword, app_metadata: { forge_password_change: operation },
-    });
-    if (updated.error) throw new Problem(503, "auth-unavailable", "Password reset is pending. Retry from Accounts.");
     await context.db.rows(`
       UPDATE forge.users SET auth_change_pending=false,auth_password_version=$2,failed_login_count=0,locked_until=NULL WHERE id=$1
     `, [target.id, operation]);
@@ -397,15 +486,32 @@ async function revokeSession(context: Context) {
 }
 
 async function listAudit(context: Context) {
-  queryKeys(context, ["from", "to", "actor", "entity", "cursor", "limit"]);
+  queryKeys(context, ["from", "to", "actor", "entity", "q", "cursor", "limit"]);
   const a = identify(context);
-  const items = await context.db.rows(`
+  const b = await branch(context);
+  const fromParam = context.query.get("from")?.trim() || null;
+  const toParam = context.query.get("to")?.trim() || null;
+  const fromDay = fromParam ? day(fromParam, "from") : null;
+  const toDay = toParam ? day(toParam, "to") : null;
+  const actorFilter = context.query.get("actor") || null;
+  const entityFilter = context.query.get("entity") || null;
+  const q = ilikePattern(context.query.get("q"));
+  const pageSize = limit(context);
+  const filter = JSON.stringify(["audit", actorFilter, entityFilter, fromDay, toDay, q]);
+  const cursor = decodeKeysetCursor<{ occurredAt: string; id: string }>(context, filter);
+  const rows = await context.db.rows<{ occurredAt: string; id: string }>(`
     SELECT id,occurred_at AS "occurredAt",actor_user_id AS "actorUserId",actor_role AS "actorRole",
       action,entity_type AS "entityType",entity_id AS "entityId",metadata::text AS "metadataJson",request_id AS "requestId"
     FROM forge.audit_events WHERE branch_id=$1 AND ($2::text IS NULL OR actor_user_id=$2)
-      AND ($3::text IS NULL OR entity_type=$3) ORDER BY occurred_at DESC,id DESC LIMIT $4
-  `, [a.branchId, context.query.get("actor") || null, context.query.get("entity") || null, limit(context)]);
-  return { items, nextCursor: null };
+      AND ($3::text IS NULL OR entity_type=$3)
+      AND ($4::date IS NULL OR (occurred_at AT TIME ZONE $6)::date >= $4)
+      AND ($5::date IS NULL OR (occurred_at AT TIME ZONE $6)::date <= $5)
+      AND ($7::text IS NULL OR (action||' '||entity_type||' '||entity_id) ILIKE $7)
+      AND ($8::timestamptz IS NULL OR (occurred_at, id) < ($8::timestamptz, $9::text))
+    ORDER BY occurred_at DESC,id DESC LIMIT $10
+  `, [a.branchId, actorFilter, entityFilter, fromDay, toDay, b.timeZone, q,
+    cursor?.occurredAt ?? null, cursor?.id ?? null, pageSize + 1]);
+  return finalizeKeysetPage(rows, pageSize, context, filter, row => ({ occurredAt: row.occurredAt, id: row.id }));
 }
 
 export const adminRoutes: Route[] = [

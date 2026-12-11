@@ -67,6 +67,7 @@ export interface WorkspacePreferences {
     hiddenHrefs: string[];
     pinnedHrefs: string[];
     collapsedGroups: Record<string, boolean>;
+    sidebarCollapsed?: boolean;
   };
   dashboard: {
     sectionOrder: DashboardSectionId[];
@@ -133,6 +134,7 @@ export function createDefaultPreferences(): WorkspacePreferences {
         "Training & Floor": true,
         Administration: true,
       },
+      sidebarCollapsed: false,
     },
     dashboard: {
       sectionOrder: [
@@ -487,6 +489,10 @@ export function normalizePreferences(raw: unknown, fallbackBase?: WorkspacePrefe
       hiddenHrefs: Array.from(new Set(navHidden)),
       pinnedHrefs: Array.from(new Set(navPinned)),
       collapsedGroups: navCollapsed,
+      sidebarCollapsed:
+        typeof rawNav?.sidebarCollapsed === "boolean"
+          ? rawNav.sidebarCollapsed
+          : Boolean(base.nav.sidebarCollapsed),
     },
     dashboard: {
       sectionOrder: mergedOrder,
