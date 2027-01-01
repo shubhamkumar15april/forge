@@ -19,7 +19,10 @@ export function validatePassword(raw: unknown): string {
 export function providerPassword(password: string): string {
   // Preserve long and multi-byte Forge passphrases across Supabase's bcrypt input boundary.
   const encodingPrefix = "forge-h:";
-  if (Buffer.byteLength(password, "utf8") <= 72 && !password.startsWith(encodingPrefix)) return password;
+  // A student's first password is their mobile number, which is shorter than Supabase accepts.
+  // Every password someone chooses has 12 characters or more (validatePassword), so none is affected.
+  const mobileNumber = /^\d{4,11}$/.test(password);
+  if (!mobileNumber && Buffer.byteLength(password, "utf8") <= 72 && !password.startsWith(encodingPrefix)) return password;
   return `${encodingPrefix}${createHash("sha384").update(password).digest("base64url")}`;
 }
 

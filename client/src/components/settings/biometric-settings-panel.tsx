@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Clock, Cpu, DownloadCloud, RefreshCw, ShieldCheck, Terminal, Trash2, UserPlus, Users, XCircle } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MemberCombobox } from "@/components/members/member-combobox";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -350,11 +352,11 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
       setEnrollCard("");
       setFeedback(
         data.activeAccess
-          ? `Enrolled member onto ${data.mapping.deviceSerial} with active membership dates.`
-          : `Linked member on ${data.mapping.deviceSerial} (access suspended until membership is active).`,
+          ? `Enrolled student onto ${data.mapping.deviceSerial} with active enrolment dates.`
+          : `Linked student on ${data.mapping.deviceSerial} (access suspended until enrolment is active).`,
       );
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to enroll member onto device.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to enrol student onto device.");
       void loadState();
     } finally {
       setEnrolling(false);
@@ -373,7 +375,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
       setMappings((prev) => prev.map((m) => (m.id === mappingId ? data.mapping : m)));
       setFeedback(`Re-synced ${data.mapping.memberName} on ${data.mapping.deviceSerial} (${data.mapping.syncStatus}).`);
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to re-sync member access.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to re-sync student access.");
       void loadState();
     } finally {
       setBusyMappingId(null);
@@ -391,7 +393,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
       setMappings((prev) => prev.filter((m) => m.id !== mappingId));
       setFeedback(force ? "Removed mapping locally." : "Deleted user from device and removed mapping.");
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to remove member from device.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to remove student from device.");
     } finally {
       setBusyMappingId(null);
     }
@@ -496,8 +498,8 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
       });
       setFeedback(
         dev.revokedAt
-          ? `Reinstated terminal ${dev.serialNumber}. Re-sync members to restore access.`
-          : `Revoked terminal ${dev.serialNumber}. Punches and enrollment sync are now blocked.`,
+          ? `Reinstated terminal ${dev.serialNumber}. Re-sync students to restore access.`
+          : `Revoked terminal ${dev.serialNumber}. Punches and enrolment sync are now blocked.`,
       );
       void loadState();
     } catch (err) {
@@ -517,7 +519,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
         { method: "POST" },
       );
       setFeedback(
-        `Reconciled ${data.total} member-device mapping(s): ${data.synced} converged, ${data.failed} failed.`,
+        `Reconciled ${data.total} student-device mapping(s): ${data.synced} converged, ${data.failed} failed.`,
       );
       void loadState();
     } catch (err) {
@@ -564,19 +566,11 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
           />
         </div>
 
-        {error ? (
-          <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs text-[var(--color-danger-text)]">
-            {error}
-          </p>
-        ) : null}
-        {feedback ? (
-          <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-xs text-[var(--color-success-text)]">
-            {feedback}
-          </p>
-        ) : null}
+        <Notice tone="error">{error}</Notice>
+        <Notice tone="success">{feedback}</Notice>
 
         {loading ? (
-          <div className="h-28 animate-pulse rounded-xl bg-[var(--color-bg-subtle)]" />
+          <SkeletonLines label="Loading biometric settings" lines={4} />
         ) : (
           <form onSubmit={handleSaveConnector} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -591,8 +585,8 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                   value={baseUrl}
                   onChange={(e) => setBaseUrl(e.target.value)}
                   disabled={!isOwner}
-                  placeholder="https://idms.yourgym.com or http://192.168.1.66:8001"
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm"
+                  placeholder="https://idms.youracademy.com or http://192.168.1.66:8001"
+                  className="field"
                 />
               </div>
 
@@ -609,7 +603,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                   disabled={!isOwner}
                   required={!connector}
                   placeholder={connector ? "Enter a new gateway key (min 12 chars)…" : "Enter your TimeWatch X-Api-Key (min 12 chars)…"}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-sm"
+                  className="field font-mono"
                 />
               </div>
             </div>
@@ -649,7 +643,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                   <span>{connector ? "Update gateway settings" : "Save & encrypt gateway"}</span>
                 </Button>
               ) : (
-                <span className="text-xs text-[var(--color-text-secondary)]">Only Owners can update gateway secrets.</span>
+                <span className="text-xs text-[var(--color-text-secondary)]">Only Super admins can update gateway secrets.</span>
               )}
 
               {connector?.enabled ? (
@@ -784,9 +778,9 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
             <div className="flex items-center gap-2">
               <Users className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
               <div>
-                <CardTitle>Member Access Sync</CardTitle>
+                <CardTitle>Student Access Sync</CardTitle>
                 <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                  Link members to hardware terminals. Active membership dates automatically grant terminal access; freeze, expiry, cancel, or anonymization automatically revoke access.
+                  Link students to hardware terminals. Active enrolment dates automatically grant terminal access; freeze, expiry, cancel, or anonymization automatically revoke access.
                 </p>
               </div>
             </div>
@@ -802,7 +796,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
           <form onSubmit={handleEnrollMapping} className="grid gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/60 p-3.5 sm:grid-cols-2">
             <MemberCombobox
               id="bio-enroll-member"
-              label="Member to enroll (required)"
+              label="Student to enrol (required)"
               value={enrollMemberId}
               onChange={(id, opt) => {
                 setEnrollMemberId(id);
@@ -821,7 +815,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 value={enrollSerial}
                 required
                 onChange={(e) => setEnrollSerial(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm"
+                className="field"
               >
                 {devices.filter((d) => !d.revokedAt).length === 0 ? (
                   <option value="">No active (non-revoked) devices available</option>
@@ -838,14 +832,14 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
             </div>
             <div>
               <label htmlFor="bio-enroll-userid" className="mb-1 block text-xs font-medium">
-                Device UserID (defaults to member code)
+                Device UserID (defaults to student code)
               </label>
               <input
                 id="bio-enroll-userid"
                 value={enrollExternalId}
                 onChange={(e) => setEnrollExternalId(e.target.value)}
                 placeholder="e.g. FG-0001 or 9004"
-                className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-sm"
+                className="field font-mono"
               />
             </div>
             <div>
@@ -857,7 +851,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 value={enrollCard}
                 onChange={(e) => setEnrollCard(e.target.value)}
                 placeholder="Optional card serial"
-                className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-sm"
+                className="field font-mono"
               />
             </div>
             <div className="sm:col-span-2">
@@ -867,14 +861,14 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 disabled={!enrollMemberId || !enrollSerial || devices.filter((d) => !d.revokedAt).length === 0}
               >
                 <UserPlus className="h-4 w-4" aria-hidden="true" />
-                <span>Enroll &amp; Sync Access Window</span>
+                <span>Enrol &amp; Sync Access Window</span>
               </Button>
             </div>
           </form>
 
           {mappings.length === 0 ? (
             <p className="text-xs text-[var(--color-text-secondary)]">
-              No member-device links configured yet. Enroll a member above to push their access dates to a terminal.
+              No student-device links configured yet. Enrol a student above to push their access dates to a terminal.
             </p>
           ) : (
             <div className="space-y-2">
@@ -944,7 +938,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                   value={lookupSerial}
                   onChange={(e) => setLookupSerial(e.target.value)}
                   placeholder="Optional serial"
-                  className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-xs"
+                  className="field field-sm font-mono text-xs"
                 />
               </div>
               <div className="min-w-40 flex-1">
@@ -956,7 +950,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                   value={lookupUserId}
                   onChange={(e) => setLookupUserId(e.target.value)}
                   placeholder="Optional UserID"
-                  className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-xs"
+                  className="field field-sm font-mono text-xs"
                 />
               </div>
               <Button type="submit" variant="secondary" size="sm" loading={lookingUpUsers} disabled={!lookupSerial && !lookupUserId}>
@@ -1025,7 +1019,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 required
                 value={punchFromDate}
                 onChange={(e) => setPunchFromDate(e.target.value)}
-                className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs"
+                className="field field-sm text-xs"
               />
             </div>
             <div>
@@ -1038,7 +1032,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 required
                 value={punchToDate}
                 onChange={(e) => setPunchToDate(e.target.value)}
-                className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs"
+                className="field field-sm text-xs"
               />
             </div>
             <div>
@@ -1049,7 +1043,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 id="bio-punch-serial"
                 value={punchSerial}
                 onChange={(e) => setPunchSerial(e.target.value)}
-                className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs"
+                className="field field-sm text-xs"
               >
                 <option value="">All branch devices</option>
                 {devices.map((d) => (
@@ -1106,13 +1100,13 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                         {!p.memberId ? (
                           <MemberCombobox
                             id={`assign-${p.id}`}
-                            label="Assign to Forge member"
+                            label="Assign to Forge student"
                             value={assignMemberByPunch[p.id] ?? ""}
                             onChange={(memberId) => setAssignMemberByPunch((prev) => ({ ...prev, [p.id]: memberId }))}
                           />
                         ) : null}
                         <div>
-                          <label htmlFor={`reason-${p.id}`} className="mb-1 block text-[11px] font-medium">
+                          <label htmlFor={`reason-${p.id}`} className="mb-1 block text-xs font-medium">
                             Override reason (for clock-skew / inactive)
                           </label>
                           <input

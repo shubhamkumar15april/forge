@@ -22,6 +22,8 @@ export interface PunchClassificationInput {
   } | null;
   lastCheckInAt: Date | null;
   cooldownMinutes: number;
+  /** Phase 1 access rules evaluated at the punch time (time windows, fee block, staff overrides). */
+  accessDecision?: { allowed: boolean; reason: string } | null;
 }
 
 export interface PunchClassificationResult {
@@ -76,17 +78,28 @@ export function classifyBiometricPunch(input: PunchClassificationInput): PunchCl
       punchAt: parsed,
       punchGymDay,
       clockSkewInvalid: false,
-      reason: "Device UserID is not mapped to a Forge member.",
+      reason: "Device UserID is not mapped to a Forge student.",
     };
   }
 
-  if (input.mapping.memberStatus !== "active" || input.mapping.accessStatus !== "active") {
+  // When access rules are on, their decision (which already covers plan status and staff overrides) wins.
+  if (!input.accessDecision && (input.mapping.memberStatus !== "active" || input.mapping.accessStatus !== "active")) {
     return {
       ingestStatus: "rejected_policy",
       punchAt: parsed,
       punchGymDay,
       clockSkewInvalid: false,
-      reason: `Member access status is '${input.mapping.accessStatus}' (${input.mapping.memberStatus}).`,
+      reason: `Student access status is '${input.mapping.accessStatus}' (${input.mapping.memberStatus}).`,
+    };
+  }
+
+  if (input.accessDecision && !input.accessDecision.allowed) {
+    return {
+      ingestStatus: "rejected_policy",
+      punchAt: parsed,
+      punchGymDay,
+      clockSkewInvalid: false,
+      reason: input.accessDecision.reason,
     };
   }
 

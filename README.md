@@ -11,7 +11,7 @@ npm ci --prefix client
 npm run dev
 ```
 
-For a new Supabase project, configure `client/.env.local` from [the template](client/.env.example.local) and follow the [Supabase setup guide](docs/SUPABASE_CLOUDFLARE.md) before starting the app. Visit `http://localhost:3000/setup` to initialize an empty database or `/login` to sign in.
+For a new Supabase project, configure `client/.env.local` from [the template](client/.env.example.local) (see [the move to the new project](docs/SUPABASE_MOVE.md)) and follow the [Supabase setup guide](docs/SUPABASE_CLOUDFLARE.md) before starting the app. Visit `http://localhost:3000/setup` to initialize an empty database or `/login` to sign in.
 
 Run `npm run start:demo` for the browser-only demo at `http://localhost:3000/overview`.
 

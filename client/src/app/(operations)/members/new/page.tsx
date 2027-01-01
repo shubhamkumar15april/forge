@@ -8,10 +8,10 @@ export default function NewMemberPage() {
   return (
     <div className="space-y-5">
       <PageHeader
-        title="Add member"
-        subtitle="Create a member profile with live branch duplicate screening"
+        title="Add student"
+        subtitle="Details, batch, fee and payment in one place"
         backHref="/members"
-        backLabel="Members"
+        backLabel="Students"
       />
       <MemberAddWorkspace />
     </div>

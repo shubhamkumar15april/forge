@@ -10,6 +10,7 @@ import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
 import { idempotent } from "../services/idempotency";
 import { member } from "./members";
+import { notifyStaff } from "./notifications";
 
 const disclaimer = "Recorded manually. Not verified by a bank or payment provider.";
 type Line = { description: string; quantity: number; unitPriceMinor: number; planVersionId: string | null };
@@ -66,7 +67,7 @@ async function createInvoice(context: Context) {
   });
   const saveInvoice = async () => {
     const m = await member(context, memberId, { lock: true });
-    if (m.status === "anonymized") conflict("Cannot invoice an anonymized member.");
+    if (m.status === "anonymized") conflict("Cannot invoice an anonymized student.");
     const planIds = [...new Set(lines.flatMap(line => line.planVersionId ? [line.planVersionId] : []))];
     if (planIds.length && (await context.db.rows(`
       SELECT v.id FROM forge.plan_versions v JOIN forge.plans p ON p.id=v.plan_id WHERE p.branch_id=$1 AND v.id=ANY($2::text[])
@@ -154,7 +155,7 @@ function checkAllocation(invoices: Invoice[], requests: Allocation[], memberId: 
   for (const request of requests) {
     const invoice = byId.get(request.invoiceId);
     if (!invoice || invoice.memberId !== memberId || invoice.currency !== currency || invoice.status === "void") {
-      invalid("Allocation invoice must belong to the same member and currency and be payable.");
+      invalid("Allocation invoice must belong to the same student and currency and be payable.");
     }
     const amount = BigInt(request.amountMinor);
     const batched = amount + (totals.get(invoice.id) ?? 0n);
@@ -172,6 +173,88 @@ function checkAllocation(invoices: Invoice[], requests: Allocation[], memberId: 
   return remaining;
 }
 
+export interface NewPayment {
+  memberId: string;
+  amountMinor: number;
+  currency: string;
+  method: string;
+  receivedAt: Date | string;
+  externalReference: string | null;
+  /** Exact invoices to pay. Empty means the oldest unpaid ones, `firstInvoiceId` before the rest. */
+  allocations?: Allocation[];
+  firstInvoiceId?: string | null;
+  receivedBy?: { id: string; name: string } | null;
+  note?: string | null;
+  gatewayMethod?: string | null;
+  gatewayFeeMinor?: number | null;
+}
+
+/**
+ * Saves one payment, settles invoices with it and tells staff and the student. The single way money
+ * enters Forge, at the desk or online. Call it inside a transaction, then `refreshAccessAfterPayment`.
+ */
+export async function recordPayment(context: Context, input: NewPayment) {
+  const actor = identify(context);
+  const { memberId, amountMinor, currency } = input;
+  const explicit = input.allocations ?? [];
+  const paymentId = id("pay");
+  let remaining = BigInt(amountMinor);
+  const candidates = explicit.length ? explicit.map(row => row.invoiceId) : (await context.db.rows<{ id: string }>(`
+    SELECT id FROM forge.invoices WHERE branch_id=$1 AND member_id=$2 AND currency=$3 AND status NOT IN ('void','paid')
+  `, [actor.branchId, memberId, currency])).map(row => row.id);
+  const invoices = await lockInvoices(context, candidates);
+  const requests = [...explicit];
+  if (explicit.length) remaining = checkAllocation(invoices, explicit, memberId, currency, remaining, true);
+  else for (const invoice of [...invoices].sort((a, b) => Number(b.id === input.firstInvoiceId) - Number(a.id === input.firstInvoiceId))) {
+    if (remaining <= 0n) break;
+    if (invoice.status === "void" || invoice.status === "paid") continue;
+    const outstanding = BigInt(invoice.totalMinor) - BigInt(invoice.allocatedMinor);
+    if (outstanding <= 0n) continue;
+    const amount = remaining < outstanding ? remaining : outstanding;
+    remaining -= amount;
+    requests.push({ invoiceId: invoice.id, amountMinor: Number(amount) });
+  }
+  await insert(context.db, "payments", {
+    id: paymentId, branch_id: actor.branchId, member_id: memberId, amount_minor: amountMinor, currency, method: input.method,
+    received_at: input.receivedAt, external_reference: input.externalReference, recorded_by: actor.userId, created_at: new Date(),
+    received_by_user_id: input.receivedBy?.id ?? null, received_by_name: input.receivedBy?.name ?? null, note: input.note ?? null,
+    gateway_method: input.gatewayMethod ?? null, gateway_fee_minor: input.gatewayFeeMinor ?? null,
+  });
+  const allocations = await insertAllocations(context, paymentId, requests);
+  await audit(context, "payment.recorded", "payment", paymentId, { amountMinor, currency, method: input.method, receivedBy: input.receivedBy?.id ?? null });
+  await context.db.rows("SELECT forge.notify_payment($1)", [paymentId]);
+  const payment = {
+    id: paymentId, memberId, amountMinor, netAllocatedMinor: amountMinor - Number(remaining), unallocatedMinor: Number(remaining), currency,
+    method: input.method, receivedByName: input.receivedBy?.name ?? null, note: input.note ?? null,
+  };
+  return { payment, allocations };
+}
+
+/**
+ * Runs after anything that changes what a student owes. Lifts (or sets) an unpaid-fee block straight
+ * away, on the door devices too. If this fails, the invoice change has already put the student at the
+ * front of the two-minute access run, which tries again.
+ */
+export async function refreshAccessAfterPayment(context: Context, b: Pick<Branch, "id" | "timeZone">, memberId: string): Promise<void> {
+  // Imported lazily: biometrics -> memberships -> billing would otherwise be a load-time cycle.
+  await (await import("./biometrics")).refreshMemberAccessBestEffort(context, { id: b.id, timeZone: b.timeZone }, memberId);
+  // A payment link for money that is no longer owed must not take it a second time.
+  await (await import("./online-payments")).closeStaleLinksBestEffort(context, b.id, memberId);
+}
+
+/** Everyone who works in branch $1. */
+export const collectorSql = `
+  SELECT u.id,u.display_name AS name,u.role FROM forge.users u
+  WHERE u.status='active' AND u.role<>'member'
+    AND (u.role='owner' OR EXISTS(SELECT 1 FROM forge.user_branches ub WHERE ub.user_id=u.id AND ub.branch_id=$1))`;
+
+/** Who can have taken a payment at the desk: everyone who works in this branch. */
+async function listCollectors(context: Context) {
+  queryKeys(context, []);
+  const a = identify(context);
+  return { items: await context.db.rows(`${collectorSql} ORDER BY (u.id=$2) DESC,u.display_name,u.id LIMIT 200`, [a.branchId, a.userId]) };
+}
+
 async function createPayment(context: Context) {
   const actor = identify(context);
   const input = await json(context);
@@ -179,53 +262,42 @@ async function createPayment(context: Context) {
   const amountMinor = integer(input.amountMinor, "amountMinor", 1);
   const currency = string(input.currency, "currency", 3).toUpperCase();
   if (!/^[A-Z]{3}$/.test(currency)) invalid("Invalid currency.");
+  if (!input.method) invalid("Choose how the student paid.");
   const method = choice(input.method, "method", ["cash", "card_manual", "bank_transfer", "upi_manual", "other"]);
+  if (!input.receivedByUserId) invalid("Choose who took the payment.");
+  const collectorId = string(input.receivedByUserId, "receivedByUserId", 64);
+  const note = optional(input.note, "Note", 500);
   const receivedAt = input.receivedAt ? instant(input.receivedAt, "receivedAt") : new Date();
   const externalReference = optional(input.externalReference, "externalReference", 128);
-  const explicit = amountRows(input.allocations);
-  return idempotent(context, input, async () => {
+  const allocations = amountRows(input.allocations);
+  const response = await idempotent(context, input, async () => {
     const m = await member(context, memberId, { lock: true });
-    if (m.status === "anonymized") conflict("Cannot record payment for an anonymized member.");
-    const paymentId = id("pay");
-    let remaining = BigInt(amountMinor);
-    const candidates = explicit.length ? explicit.map(row => row.invoiceId) : (await context.db.rows<{ id: string }>(`
-      SELECT id FROM forge.invoices WHERE branch_id=$1 AND member_id=$2 AND currency=$3 AND status NOT IN ('void','paid')
-    `, [actor.branchId, memberId, currency])).map(row => row.id);
-    const invoices = await lockInvoices(context, candidates);
-    const requests = [...explicit];
-    if (explicit.length) remaining = checkAllocation(invoices, explicit, memberId, currency, remaining, true);
-    else for (const invoice of invoices) {
-      if (remaining <= 0n) break;
-      if (invoice.status === "void" || invoice.status === "paid") continue;
-      const outstanding = BigInt(invoice.totalMinor) - BigInt(invoice.allocatedMinor);
-      if (outstanding <= 0n) continue;
-      const amount = remaining < outstanding ? remaining : outstanding;
-      remaining -= amount;
-      requests.push({ invoiceId: invoice.id, amountMinor: Number(amount) });
-    }
-    await insert(context.db, "payments", {
-      id: paymentId, branch_id: actor.branchId, member_id: memberId, amount_minor: amountMinor, currency, method,
-      received_at: receivedAt, external_reference: externalReference, recorded_by: actor.userId, created_at: new Date(),
-    });
-    const allocations = await insertAllocations(context, paymentId, requests);
-    await audit(context, "payment.recorded", "payment", paymentId, { amountMinor, currency });
-    const payment = { id: paymentId, memberId, amountMinor, netAllocatedMinor: amountMinor - Number(remaining), unallocatedMinor: Number(remaining), currency, method };
-    return { body: { payment, allocations }, status: 201, location: `/payments/${paymentId}` };
+    if (m.status === "anonymized") conflict("Cannot record payment for an anonymized student.");
+    const receivedBy = await context.db.one<{ id: string; name: string }>(`${collectorSql} AND u.id=$2`, [actor.branchId, collectorId]);
+    if (!receivedBy) invalid("The person who took the payment must be an active staff member of this branch.");
+    const body = await recordPayment(context, { memberId, amountMinor, currency, method, receivedAt, externalReference, allocations, receivedBy, note });
+    return { body, status: 201, location: `/payments/${body.payment.id}` };
   });
+  if (response.ok) await refreshAccessAfterPayment(context, await branch(context), memberId);
+  return response;
 }
 
 async function allocatePayment(context: Context) {
   const input = await json(context);
   const requests = amountRows(input.allocations, true);
-  return idempotent(context, input, async () => {
+  let paidFor: string | null = null;
+  const response = await idempotent(context, input, async () => {
     const payment = await lockPayment(context);
     const invoices = await lockInvoices(context, requests.map(row => row.invoiceId));
     const ledger = await ledgers(context, payment.id);
     const available = BigInt(payment.amountMinor) - ledger.allocated - ledger.refunded;
     const remaining = checkAllocation(invoices, requests, payment.memberId, payment.currency, available, false);
     await insertAllocations(context, payment.id, requests);
+    paidFor = payment.memberId;
     return { body: { paymentId: payment.id, unallocatedMinor: Number(remaining) }, status: 200 };
   });
+  if (paidFor) await refreshAccessAfterPayment(context, await branch(context), paidFor);
+  return response;
 }
 
 async function refundPayment(context: Context) {
@@ -234,7 +306,8 @@ async function refundPayment(context: Context) {
   const amountMinor = integer(input.amountMinor, "amountMinor", 1);
   const reason = string(input.reason, "reason", 300);
   const deallocations = amountRows(input.deallocations);
-  return idempotent(context, input, async () => {
+  let refundedTo: string | null = null;
+  const response = await idempotent(context, input, async () => {
     const payment = await lockPayment(context);
     await lockInvoices(context, deallocations.map(row => row.invoiceId));
     const { allocated, refunded, allocationByInvoice } = await ledgers(context, payment.id);
@@ -257,11 +330,20 @@ async function refundPayment(context: Context) {
     });
     const negativeAllocations = await insertAllocations(context, payment.id, deallocations, refund);
     await audit(context, "payment.refunded", "refund", refund.id, { paymentId: payment.id, amountMinor });
+    const detail = await context.db.one<{ student: string; amount: string }>(
+      "SELECT trim(first_name||' '||last_name) AS student,forge.money_text($2,$3) AS amount FROM forge.members WHERE id=$1", [payment.memberId, amountMinor, payment.currency]);
+    await notifyStaff(context, a.branchId, {
+      kind: "refund", title: `${detail?.amount} refunded to ${detail?.student}`, body: `By ${a.displayName}. ${reason}`,
+      href: `/billing/payments/${payment.id}`, memberId: payment.memberId, tag: `refund-${refund.id}`,
+    });
+    refundedTo = payment.memberId;
     return { status: 201, location: `/payments/${payment.id}`, body: {
       refund, negativeAllocations, remainingRefundableMinor: Number(original - refunded - refundAmount),
       unallocatedMinor: Number(credit + deallocated - refundAmount),
     } };
   });
+  if (refundedTo) await refreshAccessAfterPayment(context, await branch(context), refundedTo);
+  return response;
 }
 
 const invoiceList = `i.id,i.number,i.member_id AS "memberId",m.member_code AS "memberCode",
@@ -272,7 +354,8 @@ const invoiceTotals = `CROSS JOIN LATERAL (SELECT coalesce(sum(amount_minor),0) 
 const paymentList = `p.id,p.member_id AS "memberId",m.member_code AS "memberCode",
   m.first_name||' '||m.last_name AS "memberName",p.amount_minor::float8 AS "amountMinor",
   a.net::float8 AS "netAllocatedMinor",r.net::float8 AS "refundedMinor",(p.amount_minor-a.net-r.net)::float8 AS "unallocatedMinor",
-  p.currency,p.method,p.received_at AS "receivedAt",p.external_reference AS "externalReference"`;
+  p.currency,p.method,p.received_at AS "receivedAt",p.external_reference AS "externalReference",
+  p.received_by_name AS "receivedByName",p.note,p.gateway_method AS "gatewayMethod",p.gateway_fee_minor::float8 AS "gatewayFeeMinor"`;
 const paymentTotals = `CROSS JOIN LATERAL (SELECT coalesce(sum(amount_minor),0) AS net FROM forge.payment_allocations WHERE payment_id=p.id) a
   CROSS JOIN LATERAL (SELECT coalesce(sum(amount_minor),0) AS net FROM forge.refunds WHERE payment_id=p.id) r`;
 
@@ -308,7 +391,7 @@ export const billingRoutes: Route[] = [
   { method: "POST", path: "/invoices", access: desk, handler: createInvoice },
   { method: "GET", path: "/invoices/{id}", access: "session", async handler(context) {
     const a = identify(context);
-    if (a.role === "trainer") forbidden("Trainers cannot access invoices.");
+    if (a.role === "trainer") forbidden("Instructors cannot access invoices.");
     const invoice = await context.db.one<{ id: string; version: number }>(`
       SELECT ${invoiceList},i.void_reason AS "voidReason"
       FROM forge.invoices i LEFT JOIN forge.members m ON m.id=i.member_id AND m.branch_id=i.branch_id ${invoiceTotals}
@@ -325,7 +408,7 @@ export const billingRoutes: Route[] = [
   { method: "POST", path: "/invoices/{id}/void", access: management, async handler(context) {
     const actor = identify(context);
     const reason = string((await json(context)).reason, "reason", 300);
-    return context.db.transaction(async () => {
+    const { memberId, ...body } = await context.db.transaction(async () => {
       const [invoice] = await lockInvoices(context, [context.params.id ?? ""]);
       if (!invoice) missing("Invoice not found.");
       if (BigInt(invoice.allocatedMinor)) conflict("Cannot void an invoice with net allocations.", "invoice-has-allocations");
@@ -334,8 +417,10 @@ export const billingRoutes: Route[] = [
         invoice.id, reason, actor.userId,
       ]);
       await audit(context, "invoice.voided", "invoice", invoice.id, { number: invoice.number });
-      return { id: invoice.id, number: invoice.number, status: "void", voidReason: reason };
+      return { memberId: invoice.memberId, id: invoice.id, number: invoice.number, status: "void", voidReason: reason };
     });
+    await refreshAccessAfterPayment(context, await branch(context), memberId);
+    return body;
   } },
   { method: "GET", path: "/payments", access: desk, async handler(context) {
     queryKeys(context, ["memberId", "q", "from", "to", "cursor", "limit"]);
@@ -364,6 +449,7 @@ export const billingRoutes: Route[] = [
     const page = finalizeKeysetPage(rows, pageSize, context, filter, row => ({ receivedAt: row.receivedAt, id: row.id }));
     return { items: page.items.map(row => ({ ...row, disclaimer })), nextCursor: page.nextCursor };
   } },
+  { method: "GET", path: "/payments/collectors", access: desk, handler: listCollectors },
   { method: "POST", path: "/payments", access: desk, handler: createPayment },
   { method: "GET", path: "/payments/{id}", access: desk, async handler(context) {
     const payment = await context.db.one<{ id: string }>(`

@@ -177,7 +177,7 @@ async function callIdms<T>(
         "X-Api-Key": config.apiKey,
       },
       body: JSON.stringify(payload),
-      redirect: "error",
+      redirect: "manual", // Workers refuse "error"; a redirect is not "ok", so it still fails.
       ...(signal ? { signal } : {}),
     });
   } catch (err) {

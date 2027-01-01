@@ -2,24 +2,19 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import * as Dialog from "@radix-ui/react-dialog";
 import {
   Activity,
-  ArrowRight,
-  ArrowUpRight,
   BarChart3,
   Building2,
   Calendar,
-  Check,
   CheckCircle2,
   Circle,
   ClipboardCheck,
   CreditCard,
-  Dumbbell,
   Fingerprint,
+  GraduationCap,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   Shield,
   ShieldCheck,
@@ -30,24 +25,24 @@ import {
   Upload,
   UserPlus,
   Users,
-  X,
 } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { DeskLayoutControls } from "@/components/settings/desk-layout-controls";
+import { CapacityBar } from "@/components/ui/capacity-bar";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonCards, SkeletonStats } from "@/components/ui/skeleton";
+import { CustomizeDeskDialog } from "@/components/dashboard/customize-desk-dialog";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { useDemoStore } from "@/demo/demo-store";
 import { useSession } from "@/lib/auth/session-context";
 import {
-  ALL_DASHBOARD_SECTIONS,
   ALL_QUICK_ACTIONS,
-  DEFAULT_QUICK_ACTION_HREFS,
   useCustomization,
   type DashboardKpiId,
   type DashboardSectionId,
 } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
+import { can, canOpenPage } from "@/lib/access/permissions";
 
 export type RevenueRange = "7D" | "30D" | "90D" | "YTD";
 export type RevenueMetricTab = "revenue" | "membership_sales" | "renewals" | "personal_training";
@@ -193,8 +188,7 @@ export function CommandCenterView(props: CommandCenterProps) {
   const demo = isDemoMode();
   const { state: demoState } = useDemoStore();
   const { user } = useSession();
-  const role = demo ? demoState.activeRole : (user?.role ?? null);
-  const isOwnerOrManager = role === "owner" || role === "manager";
+  const me = demo ? { role: demoState.activeRole } : user;
   const {
     prefs,
     branchDefaults,
@@ -253,11 +247,11 @@ export function CommandCenterView(props: CommandCenterProps) {
   );
 
   const onboardingSteps = [
-    { label: "Create a membership plan", done: props.onboarding.hasPlan, href: role === "owner" ? "/plans" : "/overview" },
-    { label: "Add your first member", done: props.onboarding.hasMember, href: "/enroll" },
+    { label: "Create a fee plan", done: props.onboarding.hasPlan, href: can(me, "plans.manage") ? "/plans" : "/overview" },
+    { label: "Add your first student", done: props.onboarding.hasMember, href: "/enroll" },
     { label: "Create your first class", done: props.onboarding.hasClass, href: "/classes/new" },
-    ...(isOwnerOrManager ? [{ label: "Configure payments", done: props.onboarding.hasPaymentConfig, href: "/settings/integrations" }] : []),
-    { label: "Check in first member", done: props.onboarding.hasCheckIn, href: "/attendance" },
+    ...(can(me, "settings.view") ? [{ label: "Configure payments", done: props.onboarding.hasPaymentConfig, href: "/settings/integrations" }] : []),
+    { label: "Check in first student", done: props.onboarding.hasCheckIn, href: "/attendance" },
   ];
   const onboardingDoneCount = onboardingSteps.filter((s) => s.done).length;
   const formattedDate = /^\d{4}-\d{2}-\d{2}$/.test(props.dateLabel)
@@ -279,33 +273,31 @@ export function CommandCenterView(props: CommandCenterProps) {
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h1 className="font-display text-xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-[22px]">
-              Gym Desk
+              Studio Desk
             </h1>
             <span className="inline-flex items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2 py-0.5 text-xs font-medium text-[var(--color-text-secondary)]">
               <Building2 className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
               <span>{props.branchName}</span>
             </span>
             {props.totalBranches && props.totalBranches > 1 ? (
-              <span className="rounded-lg border border-[var(--color-accent)]/30 bg-[var(--color-accent-soft)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-accent-text)] tabular-nums">
+              <span className="rounded-lg border border-[var(--color-accent)]/30 bg-[var(--color-accent-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--color-accent-text)] tabular-nums">
                 {props.totalBranches} branches active
               </span>
             ) : null}
           </div>
           <h2 className="sr-only">Overview</h2>
         </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-[var(--color-text-secondary)]">
-          <span>{formattedDate}</span>
-          <span aria-hidden="true">·</span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs text-[var(--color-text-secondary)]">
+          <span className="whitespace-nowrap">{formattedDate}</span>
           <Link
             href="/renewals"
-            className="rounded-md px-1.5 py-0.5 tabular-nums transition-colors hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+            className="whitespace-nowrap rounded-md px-1.5 py-0.5 tabular-nums transition-colors hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
           >
             {props.renewalsDueCount} renewals due
           </Link>
-          <span aria-hidden="true">·</span>
           <Link
             href="/billing"
-            className="rounded-md px-1.5 py-0.5 tabular-nums transition-colors hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+            className="whitespace-nowrap rounded-md px-1.5 py-0.5 tabular-nums transition-colors hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
           >
             {props.paymentIssuesCount} open invoices
           </Link>
@@ -316,7 +308,7 @@ export function CommandCenterView(props: CommandCenterProps) {
               setDeskSavedErr(null);
               setCustomizeOpen(true);
             }}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)] sm:min-h-8"
+            className="inline-flex min-h-10 shrink-0 items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)] sm:min-h-8"
           >
             <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
             <span>Customize Desk</span>
@@ -325,16 +317,9 @@ export function CommandCenterView(props: CommandCenterProps) {
       </div>
 
       {props.loading && !props.error ? (
-        <div role="status" className="space-y-4" aria-busy="true" aria-label="Loading Gym Desk metrics">
-          <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-[108px] animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4" />
-            ))}
-          </div>
-          <div className="grid gap-5 @4xl:grid-cols-12">
-            <div className="h-56 animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] @4xl:col-span-7" />
-            <div className="h-56 animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] @4xl:col-span-5" />
-          </div>
+        <div role="status" className="space-y-4" aria-busy="true" aria-label="Loading Studio Desk metrics">
+          <SkeletonStats stats={4} />
+          <SkeletonCards label="Studio Desk panels" cards={2} lines={4} className="@4xl:grid-cols-2" />
         </div>
       ) : (() => {
         const quickActionIconMap = new Map<string, React.ComponentType<{ className?: string }>>([
@@ -344,7 +329,7 @@ export function CommandCenterView(props: CommandCenterProps) {
           ["/billing", CreditCard],
           ["/plans", RefreshCw],
           ["/classes/new", Calendar],
-          ["/trainers", Dumbbell],
+          ["/trainers", GraduationCap],
           ["/renewals", RefreshCw],
           ["/leads", UserPlus],
           ["/accounts", Shield],
@@ -355,10 +340,7 @@ export function CommandCenterView(props: CommandCenterProps) {
           if (demo && (a.href === "/members/import" || a.href === "/leads" || a.href === "/accounts" || a.href === "/reports")) {
             return false;
           }
-          if (!isOwnerOrManager && (a.href === "/accounts" || a.href === "/reports" || a.href === "/members/import")) {
-            return false;
-          }
-          return true;
+          return canOpenPage(me, a.href);
         });
         const activeQuickActions = roleAllowedQuickActions.filter((a) =>
           prefs.dashboard.quickActionHrefs.includes(a.href),
@@ -376,7 +358,7 @@ export function CommandCenterView(props: CommandCenterProps) {
         }[] = [
           {
             id: "activeMembers",
-            label: "Active Members",
+            label: "Active Students",
             value: String(props.activeMembers),
             trend: props.activeMembersTrendLabel,
             positive: props.activeMembersTrendPositive,
@@ -489,14 +471,14 @@ export function CommandCenterView(props: CommandCenterProps) {
               <div>
                 <CardTitle>Front-Desk Check-In &amp; Shift Hub</CardTitle>
                 <p className="text-xs text-[var(--color-text-secondary)]">
-                  Admit members at reception or inspect today&apos;s queue
+                  Admit students at reception or inspect today&apos;s queue
                 </p>
               </div>
               <Link
                 href="/attendance"
                 className="text-xs font-semibold text-[var(--color-accent-text)] hover:underline"
               >
-                Full check-in log →
+                Full check-in log
               </Link>
             </div>
 
@@ -509,14 +491,14 @@ export function CommandCenterView(props: CommandCenterProps) {
                   />
                   <input
                     type="search"
-                    aria-label="Quick member check-in search"
-                    placeholder="Type member name, phone, or code (e.g. FG-0001) to check in..."
+                    aria-label="Quick student check-in search"
+                    placeholder="Type student name, phone, or code (e.g. FG-0001) to check in..."
                     value={props.quickCheckInQuery ?? ""}
                     onChange={(e) => {
                       setCheckInStatus(null);
                       props.onQuickCheckInQueryChange?.(e.target.value);
                     }}
-                    className="min-h-11 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] pr-3 pl-9 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)]"
+                    className="field w-full rounded-xl bg-[var(--color-bg-subtle)] pr-3 pl-9"
                   />
                 </div>
 
@@ -545,7 +527,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                           >
                             {m.displayName}
                           </Link>
-                          <p className="text-[11px] text-[var(--color-text-secondary)] tabular-nums">
+                          <p className="text-xs text-[var(--color-text-secondary)] tabular-nums">
                             {m.memberCode}
                             {m.phone ? ` · ${m.phone}` : ""} · Status:{" "}
                             <span className="capitalize text-[var(--color-text-primary)]">{m.derivedStatus}</span>
@@ -575,38 +557,32 @@ export function CommandCenterView(props: CommandCenterProps) {
                   </ul>
                 ) : (props.quickCheckInQuery ?? "").trim().length >= 2 ? (
                   <p className="text-xs text-[var(--color-text-secondary)]">
-                    No matching member found in {props.branchName}.{" "}
+                    No matching student found in {props.branchName}.{" "}
                     <Link href="/enroll" className="font-semibold text-[var(--color-accent-text)] underline underline-offset-2">
-                      Enroll new member →
+                      Enrol new student
                     </Link>
                   </p>
                 ) : (
                   <div className="grid gap-2.5 sm:grid-cols-2">
                     <Link
                       href={props.todaySchedule[0] ? `/classes/${props.todaySchedule[0].id}` : "/classes"}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-3 py-2.5 text-xs transition-colors hover:border-[var(--color-border-strong)]"
+                      className="block rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-3 py-2.5 text-xs transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-accent-text)]"
                     >
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-medium text-[var(--color-text-secondary)]">Next on schedule</p>
-                        <p className="truncate font-semibold text-[var(--color-text-primary)]">
-                          {props.todaySchedule[0]
-                            ? `${props.todaySchedule[0].timeLabel} · ${props.todaySchedule[0].name}`
-                            : "No classes scheduled today"}
-                        </p>
-                      </div>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
+                      <p className="text-xs font-medium text-[var(--color-text-secondary)]">Next on schedule</p>
+                      <p className="mt-0.5 leading-snug font-semibold text-[var(--color-text-primary)]">
+                        {props.todaySchedule[0]
+                          ? `${props.todaySchedule[0].timeLabel} · ${props.todaySchedule[0].name}`
+                          : "No classes scheduled today"}
+                      </p>
                     </Link>
                     <Link
                       href={props.paymentIssuesCount > 0 ? "/billing" : "/renewals"}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-3 py-2.5 text-xs transition-colors hover:border-[var(--color-border-strong)]"
+                      className="block rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-3 py-2.5 text-xs transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-accent-text)]"
                     >
-                      <div className="min-w-0">
-                        <p className="text-[11px] font-medium text-[var(--color-text-secondary)]">Shift follow-ups</p>
-                        <p className="truncate font-semibold text-[var(--color-text-primary)] tabular-nums">
-                          {props.renewalsDueCount} renewals · {props.paymentIssuesCount} invoices open
-                        </p>
-                      </div>
-                      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
+                      <p className="text-xs font-medium text-[var(--color-text-secondary)]">Shift follow-ups</p>
+                      <p className="mt-0.5 leading-snug font-semibold text-[var(--color-text-primary)] tabular-nums">
+                        {props.renewalsDueCount} renewals · {props.paymentIssuesCount} invoices open
+                      </p>
                     </Link>
                   </div>
                 )}
@@ -617,12 +593,12 @@ export function CommandCenterView(props: CommandCenterProps) {
           <div className="grid grid-cols-2 gap-2 border-t border-[var(--color-border)] pt-3 sm:grid-cols-4">
             {[
               { label: "Check-in Desk", href: "/attendance", icon: Fingerprint },
-              { label: "Add Member", href: "/members/new", icon: Plus },
+              { label: "Add Student", href: "/members/new", icon: Plus },
               { label: "Classes Today", href: "/classes", icon: Calendar },
-              ...(isOwnerOrManager
+              ...(can(me, "staff.manage")
                 ? [{ label: "Staff & Branches", href: "/accounts", icon: Users }]
                 : [{ label: "Renewals Queue", href: "/renewals", icon: RefreshCw }]),
-            ].map((item) => {
+            ].filter((item) => canOpenPage(me, item.href)).map((item) => {
               const Icon = item.icon;
               return (
                 <Link
@@ -645,25 +621,20 @@ export function CommandCenterView(props: CommandCenterProps) {
                 <ShieldCheck className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
                 <CardTitle>Desk Instructions</CardTitle>
               </div>
-              <span className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-text-secondary)] tabular-nums">
+              <span className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-xs font-semibold text-[var(--color-text-secondary)] tabular-nums">
                 {onboardingDoneCount} / {onboardingSteps.length} Complete
               </span>
             </div>
 
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-subtle)]" aria-hidden="true">
-              <div
-                className="h-full rounded-full bg-[var(--color-accent)] transition-all duration-300"
-                style={{ width: `${Math.round((onboardingDoneCount / onboardingSteps.length) * 100)}%` }}
-              />
-            </div>
+            <CapacityBar booked={onboardingDoneCount} capacity={onboardingSteps.length} tone="accent" />
 
             <ul className="space-y-1.5 text-xs text-[var(--color-text-secondary)]">
               <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-2.5 py-1.5">
                 <ClipboardCheck className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
                 <span>
-                  <strong className="text-[var(--color-text-primary)]">Enrollments:</strong>{" "}
+                  <strong className="text-[var(--color-text-primary)]">Enrolments:</strong>{" "}
                   <Link href="/enroll" className="font-semibold text-[var(--color-accent-text)] underline underline-offset-2">
-                    Enroll Member
+                    Enrol Student
                   </Link>{" "}
                   activates a plan + creates the invoice in one step.
                 </span>
@@ -679,7 +650,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                   .
                 </span>
               </li>
-              {isOwnerOrManager && !demo ? (
+              {can(me, "staff.manage") && !demo ? (
               <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-2.5 py-1.5">
                 <Building2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
                 <span>
@@ -697,7 +668,7 @@ export function CommandCenterView(props: CommandCenterProps) {
 
           {onboardingDoneCount < onboardingSteps.length ? (
             <div className="border-t border-[var(--color-border)] pt-2.5">
-              <p className="mb-1.5 text-[11px] font-medium text-[var(--color-text-secondary)]">
+              <p className="mb-1.5 text-xs font-medium text-[var(--color-text-secondary)]">
                 Branch setup checklist
               </p>
               <div className="flex flex-wrap gap-1.5">
@@ -706,7 +677,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                     key={step.label}
                     href={step.href}
                     className={cn(
-                      "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] font-medium transition-colors",
+                      "inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-xs font-medium transition-colors",
                       step.done
                         ? "border-[var(--color-success)]/30 bg-[var(--color-success)]/10 text-[var(--color-success-text)] line-through"
                         : "border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-primary)] hover:border-[var(--color-accent)]/50",
@@ -734,7 +705,7 @@ export function CommandCenterView(props: CommandCenterProps) {
           ),
           /* Row 3: Main Work Area (7 cols Revenue Performance + 5 cols Attention Center) */
           revenueAndAttention: (
-      <div className="grid min-w-0 gap-6 @4xl:grid-cols-12">
+      <div className="grid min-w-0 items-start gap-6 @4xl:grid-cols-12">
         <Card className="space-y-4 @4xl:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -768,9 +739,9 @@ export function CommandCenterView(props: CommandCenterProps) {
             {(
               [
                 { id: "revenue", label: "Revenue" },
-                { id: "membership_sales", label: "Membership Sales" },
+                { id: "membership_sales", label: "New Enrolments" },
                 { id: "renewals", label: "Renewals" },
-                { id: "personal_training", label: "Personal Training" },
+                { id: "personal_training", label: "Private Lessons" },
               ] as { id: RevenueMetricTab; label: string }[]
             ).map((tab) => (
               <button
@@ -858,7 +829,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                     </g>
                   ))}
                 </svg>
-                <div className="mt-1 flex items-center justify-between text-[11px] text-[var(--color-text-secondary)] tabular-nums">
+                <div className="mt-1 flex items-center justify-between text-xs text-[var(--color-text-secondary)] tabular-nums">
                   <span>{chartCoords.points[0]?.label}</span>
                   <span>
                     {seriesTotalMinor === 0
@@ -904,7 +875,7 @@ export function CommandCenterView(props: CommandCenterProps) {
                   : "border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]",
               )}
             >
-              {activeAttentionCount > 0 ? `${activeAttentionCount} open` : "All clear"}
+              {activeAttentionCount > 0 ? `${activeAttentionCount} ${activeAttentionCount === 1 ? "issue" : "issues"}` : "All clear"}
             </span>
           </div>
 
@@ -923,10 +894,9 @@ export function CommandCenterView(props: CommandCenterProps) {
                 </div>
                 <Link
                   href={item.href}
-                  className="inline-flex min-h-9 shrink-0 items-center gap-1 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-accent-text)]"
+                  className="inline-flex min-h-9 shrink-0 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-xs font-semibold text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] hover:text-[var(--color-accent-text)]"
                 >
                   <span>{item.actionLabel}</span>
-                  <ArrowRight className="h-3 w-3" aria-hidden="true" />
                 </Link>
               </li>
             ))}
@@ -942,7 +912,7 @@ export function CommandCenterView(props: CommandCenterProps) {
           <div className="flex items-center justify-between">
             <div>
               <CardTitle>Today&apos;s Schedule</CardTitle>
-              <p className="text-xs text-[var(--color-text-secondary)]">Classes and trainer assignments</p>
+              <p className="text-xs text-[var(--color-text-secondary)]">Classes and instructor assignments</p>
             </div>
             <Link href="/classes" className="text-xs font-semibold text-[var(--color-accent-text)] hover:underline">
               View all
@@ -968,15 +938,18 @@ export function CommandCenterView(props: CommandCenterProps) {
                         {cls.timeLabel}
                       </span>
                       <div className="min-w-0">
-                        <p className="truncate font-medium text-[var(--color-text-primary)]">{cls.name}</p>
-                        <p className="truncate text-xs text-[var(--color-text-secondary)]">
-                          {cls.trainerName ? `Trainer: ${cls.trainerName}` : "Trainer unassigned"}
+                        <p className="leading-snug font-medium text-[var(--color-text-primary)]">{cls.name}</p>
+                        <p className="leading-snug text-xs text-[var(--color-text-secondary)]">
+                          {cls.trainerName ? `Instructor: ${cls.trainerName}` : "Instructor unassigned"}
                         </p>
                       </div>
                     </div>
-                    <span className="tabular-nums shrink-0 text-xs font-semibold text-[var(--color-text-secondary)]">
-                      {cls.bookedCount}/{cls.capacity} booked
-                    </span>
+                    <div className="flex shrink-0 flex-col items-end gap-1">
+                      <span className="tabular-nums text-xs font-semibold text-[var(--color-text-secondary)]">
+                        {cls.bookedCount}/{cls.capacity} booked
+                      </span>
+                      <CapacityBar booked={cls.bookedCount} capacity={cls.capacity} className="w-16" />
+                    </div>
                   </Link>
                 </li>
               ))}
@@ -1017,7 +990,7 @@ export function CommandCenterView(props: CommandCenterProps) {
               const prevPct = Math.round((day.previous / maxWeeklyAttendance) * 100);
               return (
                 <div key={day.dayLabel} className="flex flex-col items-center gap-1.5">
-                  <span className="tabular-nums text-[10px] font-semibold text-[var(--color-text-secondary)]">
+                  <span className="tabular-nums text-xs font-semibold text-[var(--color-text-secondary)]">
                     {day.current}
                   </span>
                   <div className="flex h-32 w-full items-end justify-center gap-1 border-b border-[var(--color-border)] pb-0.5">
@@ -1071,7 +1044,7 @@ export function CommandCenterView(props: CommandCenterProps) {
         <div className="flex items-center justify-between">
           <div>
             <CardTitle>Live Activity Feed</CardTitle>
-            <p className="text-xs text-[var(--color-text-secondary)]">Recent operational events across the gym</p>
+            <p className="text-xs text-[var(--color-text-secondary)]">Recent operational events across the academy</p>
           </div>
           <Activity className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
         </div>
@@ -1087,17 +1060,16 @@ export function CommandCenterView(props: CommandCenterProps) {
                     {ev.timeAgo}
                   </span>
                   <div className="min-w-0">
-                    <p className="truncate font-medium text-[var(--color-text-primary)]">{ev.title}</p>
-                    <p className="truncate text-xs text-[var(--color-text-secondary)]">{ev.detail}</p>
+                    <p className="leading-snug font-medium text-[var(--color-text-primary)]">{ev.title}</p>
+                    <p className="leading-snug text-xs text-[var(--color-text-secondary)]">{ev.detail}</p>
                   </div>
                 </div>
                 {ev.href ? (
                   <Link
                     href={ev.href}
-                    className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-[var(--color-accent-text)] hover:underline"
+                    className="shrink-0 text-xs font-medium text-[var(--color-accent-text)] hover:underline"
                   >
-                    <span>Open</span>
-                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+                    Open
                   </Link>
                 ) : null}
               </li>
@@ -1113,27 +1085,27 @@ export function CommandCenterView(props: CommandCenterProps) {
         <Card className="space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle>Membership Growth Forecast</CardTitle>
+              <CardTitle>Enrolment Growth Forecast</CardTitle>
               <p className="text-xs text-[var(--color-text-secondary)]">30-day renewal and retention outlook</p>
             </div>
             <RefreshCw className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
           </div>
-          <div className="grid gap-3 @xl:grid-cols-3">
-            <div className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 p-3.5">
+          <div className="grid divide-y divide-[var(--color-border)] border-t border-[var(--color-border)] @xl:grid-cols-3 @xl:divide-x @xl:divide-y-0">
+            <div className="flex flex-col justify-between py-3 @xl:py-3.5 @xl:pr-4">
               <p className="text-xs text-[var(--color-text-secondary)]">Renewals (30d)</p>
               <p className="font-display tabular-nums mt-1.5 text-lg font-bold text-[var(--color-text-primary)]">
                 {props.forecastRenewalsCount}
               </p>
               <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Scheduled window</p>
             </div>
-            <div className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 p-3.5">
+            <div className="flex flex-col justify-between py-3 @xl:px-4 @xl:py-3.5">
               <p className="text-xs text-[var(--color-text-secondary)]">Churn risk</p>
               <p className="font-display tabular-nums mt-1.5 text-lg font-bold text-[var(--color-warning-text)]">
                 {props.forecastChurnLabel}
               </p>
               <p className="mt-1 text-xs text-[var(--color-text-secondary)]">Expiring or unpaid</p>
             </div>
-            <div className="flex flex-col justify-between rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 p-3.5">
+            <div className="flex flex-col justify-between py-3 @xl:py-3.5 @xl:pl-4">
               <p className="text-xs text-[var(--color-text-secondary)]">
                 {props.forecastProjectionTitle ?? "Open balance"}
               </p>
@@ -1157,14 +1129,14 @@ export function CommandCenterView(props: CommandCenterProps) {
             </div>
             <Sparkles className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
           </div>
-          <ul className="space-y-2.5 text-sm">
+          <ul className="divide-y divide-[var(--color-border)] border-t border-[var(--color-border)] text-sm">
             {props.insightsObservations.map((obs) => (
               <li
                 key={obs.title}
-                className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/60 px-3.5 py-2.5"
+                className="py-3 last:pb-0"
               >
                 <p className="font-medium text-[var(--color-text-primary)]">{obs.title}</p>
-                <p className="text-xs text-[var(--color-text-secondary)]">{obs.detail}</p>
+                <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">{obs.detail}</p>
               </li>
             ))}
           </ul>
@@ -1179,125 +1151,29 @@ export function CommandCenterView(props: CommandCenterProps) {
 
         return visibleOrder.length === 0 ? (
           <Card className="py-8 text-center text-sm text-[var(--color-text-secondary)]">
-            All Gym Desk sections are hidden. Click <strong>Customize Desk</strong> above to show sections again.
+            All Studio Desk sections are hidden. Click <strong>Customize Desk</strong> above to show sections again.
           </Card>
         ) : (
           <>{visibleOrder.map((id) => <React.Fragment key={id}>{sectionNodes[id]}</React.Fragment>)}</>
         );
       })()}
 
-      {props.error ? (
-        <p
-          role="alert"
-          className="rounded-2xl border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-4 text-sm text-[var(--color-danger-text)]"
-        >
-          {props.error}
-        </p>
-      ) : null}
+      <Notice tone="error">{props.error}</Notice>
 
-      <Dialog.Root open={customizeOpen} onOpenChange={setCustomizeOpen}>
-              <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--color-scrim)]/60 backdrop-blur-xs" />
-                <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(94vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-5 shadow-2xl">
-                  <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] pb-3">
-                    <div>
-                      <Dialog.Title className="font-display text-base font-bold text-[var(--color-text-primary)]">
-                        Customize Gym Desk
-                      </Dialog.Title>
-                      <Dialog.Description className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                        Show, hide, and reorder dashboard sections and Quick Action shortcuts.
-                      </Dialog.Description>
-                    </div>
-                    <Dialog.Close asChild>
-                      <button
-                        type="button"
-                        aria-label="Close Gym Desk customizer"
-                        className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
-                      >
-                        <X className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </Dialog.Close>
-                  </div>
-
-                  <div className="mt-4 max-h-[65vh] space-y-5 overflow-y-auto pr-1">
-                    <DeskLayoutControls
-                      idPrefix="modal-desk"
-                      onStatusMessage={(msg) => {
-                        setDeskSavedErr(null);
-                        setDeskSavedMsg(msg);
-                      }}
-                    />
-
-                    {deskSavedMsg ? (
-                      <p role="status" className="text-xs font-medium text-[var(--color-success-text)]">
-                        {deskSavedMsg}
-                      </p>
-                    ) : null}
-                    {deskSavedErr ? (
-                      <p role="alert" className="text-xs font-medium text-[var(--color-danger-text)]">
-                        {deskSavedErr}
-                      </p>
-                    ) : null}
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDeskSavedMsg(null);
-                        setDeskSavedErr(null);
-                        const base = branchDefaults?.dashboard ?? {
-                          sectionOrder: ALL_DASHBOARD_SECTIONS.map((s) => s.id),
-                          hiddenSections: [],
-                          hiddenKpis: [],
-                          quickActionHrefs: [...DEFAULT_QUICK_ACTION_HREFS],
-                        };
-                        updatePrefs((prev) => ({ ...prev, dashboard: base }));
-                      }}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Reset layout</span>
-                    </button>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href="/settings/desk"
-                        onClick={() => setCustomizeOpen(false)}
-                        className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)]"
-                      >
-                        All settings →
-                      </Link>
-                      {!demo && user?.role === "owner" ? (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          loading={savingBranchDefaults}
-                          onClick={async () => {
-                            setDeskSavedMsg(null);
-                            setDeskSavedErr(null);
-                            try {
-                              await saveAsBranchDefaults();
-                              setDeskSavedMsg("Desk layout saved as default for all branch staff.");
-                            } catch (err) {
-                              setDeskSavedErr(err instanceof Error ? err.message : "Failed to save branch default.");
-                            }
-                          }}
-                        >
-                          Save for branch
-                        </Button>
-                      ) : null}
-                      <Dialog.Close asChild>
-                        <Button type="button">
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Done</span>
-                        </Button>
-                      </Dialog.Close>
-                    </div>
-                  </div>
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
+      <CustomizeDeskDialog
+        open={customizeOpen}
+        onOpenChange={setCustomizeOpen}
+        demo={demo}
+        canSaveBranchDefaults={user?.role === "owner"}
+        savingBranchDefaults={savingBranchDefaults}
+        branchDefaults={branchDefaults}
+        deskSavedMsg={deskSavedMsg}
+        deskSavedErr={deskSavedErr}
+        setDeskSavedMsg={setDeskSavedMsg}
+        setDeskSavedErr={setDeskSavedErr}
+        updatePrefs={updatePrefs}
+        saveAsBranchDefaults={saveAsBranchDefaults}
+      />
     </div>
   );
 }

@@ -14,8 +14,18 @@ import {
   type ThemeColor,
   type ThemeColors,
 } from "@/lib/theme/appearance";
+import { logoThemeTokens } from "@/lib/theme/logo-palette";
+import { useBrand } from "@/lib/brand/brand-context";
 
-export type AccentPreset = "violet" | "emerald" | "sky" | "amber" | "rose";
+export type StaticAccentPreset = "blue" | "violet" | "emerald" | "sky" | "amber" | "rose";
+/** "logo" presets take their colours from the academy logo (seed 1, 2 or 3). */
+export type LogoAccentPreset = "logo" | "logo-2" | "logo-3";
+export type AccentPreset = StaticAccentPreset | LogoAccentPreset;
+export const LOGO_ACCENT_PRESETS: readonly LogoAccentPreset[] = ["logo", "logo-2", "logo-3"];
+
+export function isLogoPreset(preset: AccentPreset): preset is LogoAccentPreset {
+  return (LOGO_ACCENT_PRESETS as readonly string[]).includes(preset);
+}
 
 export type DashboardSectionId =
   | "kpis"
@@ -79,30 +89,30 @@ export interface WorkspacePreferences {
 }
 
 export const ALL_DASHBOARD_KPIS: { id: DashboardKpiId; label: string }[] = [
-  { id: "activeMembers", label: "Active Members" },
+  { id: "activeMembers", label: "Active Students" },
   { id: "attendance", label: "Attendance Today" },
   { id: "revenue", label: "Revenue (Month)" },
   { id: "outstanding", label: "Pending Dues" },
 ];
 
 export const ALL_DASHBOARD_SECTIONS: { id: DashboardSectionId; label: string; description: string }[] = [
-  { id: "kpis", label: "Key Business Metrics (KPIs)", description: "Active members, attendance, revenue, and open dues cards" },
-  { id: "frontDesk", label: "Front-Desk Check-In & Instructions", description: "Live reception member check-in box, instructions, and launch checklist" },
+  { id: "kpis", label: "Key Business Metrics (KPIs)", description: "Active students, attendance, revenue, and open dues cards" },
+  { id: "frontDesk", label: "Front-Desk Check-In & Instructions", description: "Live reception student check-in box, instructions, and launch checklist" },
   { id: "revenueAndAttention", label: "Revenue Chart & Attention Center", description: "Revenue performance graph and follow-up/maintenance alerts" },
   { id: "scheduleAndAttendance", label: "Today's Schedule & Attendance Trend", description: "Upcoming group sessions and weekly Mon-Sun comparison" },
   { id: "quickActions", label: "Quick Actions Strip", description: "One-click workflow shortcut bar" },
-  { id: "activity", label: "Live Activity Feed", description: "Recent gym check-ins, payments, and audit events" },
+  { id: "activity", label: "Live Activity Feed", description: "Recent academy check-ins, payments, and audit events" },
   { id: "forecastAndInsights", label: "Growth Forecast & Insights", description: "30-day renewal outlook and operational signals" },
 ];
 
 export const ALL_QUICK_ACTIONS: { label: string; href: string }[] = [
-  { label: "Add Member", href: "/enroll" },
+  { label: "Add Student", href: "/enroll" },
   { label: "New Profile Only", href: "/members/new" },
   { label: "Check In", href: "/attendance" },
   { label: "Billing", href: "/billing" },
   { label: "Plans", href: "/plans" },
   { label: "New Class", href: "/classes/new" },
-  { label: "Trainers", href: "/trainers" },
+  { label: "Instructors", href: "/trainers" },
   { label: "Renewals", href: "/renewals" },
   { label: "Add lead", href: "/leads" },
   { label: "Staff", href: "/accounts" },
@@ -123,15 +133,16 @@ export const DEFAULT_QUICK_ACTION_HREFS = [
 export function createDefaultPreferences(): WorkspacePreferences {
   return {
     version: 1,
-    accentPreset: "violet",
+    // Follows the academy logo once one is uploaded; blue until then.
+    accentPreset: "logo",
     theme: createDefaultThemeAppearance(),
-    brandTagline: "BUSINESS, IN MOTION",
+    brandTagline: "",
     primaryAddRoute: "/enroll",
     nav: {
       hiddenHrefs: [],
       pinnedHrefs: [],
       collapsedGroups: {
-        "Training & Floor": true,
+        "Studio": true,
         Administration: true,
       },
       sidebarCollapsed: false,
@@ -182,8 +193,8 @@ export const ROLE_PRESETS: Record<
   }
 > = {
   default: {
-    label: "Standard Gym Desk",
-    description: "Balanced layout for daily gym operations, KPIs, alerts, and full navigation.",
+    label: "Standard Studio Desk",
+    description: "Balanced layout for daily academy operations, KPIs, alerts, and full navigation.",
     apply: (current) => ({
       ...createDefaultPreferences(),
       accentPreset: current.accentPreset,
@@ -192,7 +203,7 @@ export const ROLE_PRESETS: Record<
     }),
   },
   front_desk: {
-    label: "Front Desk & Reception",
+    label: "Front Desk",
     description: "Check-in bar, schedule, quick actions, and lead/renewal focus with admin links tucked away.",
     apply: (current) => {
       const base = createDefaultPreferences();
@@ -209,7 +220,7 @@ export const ROLE_PRESETS: Record<
             Operations: false,
             Revenue: false,
             Insights: true,
-            "Training & Floor": true,
+            "Studio": true,
             Administration: true,
           },
         },
@@ -231,7 +242,7 @@ export const ROLE_PRESETS: Record<
     },
   },
   owner_executive: {
-    label: "Owner & Executive",
+    label: "Super Admin Desk",
     description: "Full KPI visibility, revenue metrics, attention center, growth forecast, and reports upfront.",
     apply: (current) => {
       const base = createDefaultPreferences();
@@ -248,7 +259,7 @@ export const ROLE_PRESETS: Record<
             Operations: false,
             Revenue: false,
             Insights: false,
-            "Training & Floor": true,
+            "Studio": true,
             Administration: false,
           },
         },
@@ -270,8 +281,8 @@ export const ROLE_PRESETS: Record<
     },
   },
   trainer_floor: {
-    label: "Trainer & Floor Coach",
-    description: "Schedule, attendance trend, member check-in, workouts, and body assessments highlighted.",
+    label: "Instructor Desk",
+    description: "Schedule, attendance trend, student check-in, practice plans, and skill reviews highlighted.",
     apply: (current) => {
       const base = createDefaultPreferences();
       return {
@@ -287,7 +298,7 @@ export const ROLE_PRESETS: Record<
             Operations: false,
             Revenue: true,
             Insights: true,
-            "Training & Floor": false,
+            "Studio": false,
             Administration: true,
           },
         },
@@ -311,7 +322,7 @@ export const ROLE_PRESETS: Record<
 };
 
 export const ACCENT_PRESET_TOKENS: Record<
-  AccentPreset,
+  StaticAccentPreset,
   {
     label: string;
     swatch: string;
@@ -319,11 +330,31 @@ export const ACCENT_PRESET_TOKENS: Record<
     light: ThemeColors;
   }
 > = {
-  violet: {
-    label: "Lavender Violet (Default)",
-    swatch: "#8B7FE8",
+  blue: {
+    label: "Cobalt Blue (Default)",
+    swatch: "#2457E6",
     dark: {},
     light: {},
+  },
+  violet: {
+    label: "Lavender Violet",
+    swatch: "#8B7FE8",
+    dark: {
+      accent: "#D9CFFF",
+      "accent-ink": "#171422",
+      "accent-hover": "#E6DFFF",
+      "accent-tint": "#7C6FD6",
+      "accent-text": "#C5B9FF",
+      chart: "#D9CFFF",
+    },
+    light: {
+      accent: "#5B4FD6",
+      "accent-ink": "#FFFFFF",
+      "accent-hover": "#4A3EC4",
+      "accent-tint": "#5B4FD6",
+      "accent-text": "#4B3EC4",
+      chart: "#5B4FD6",
+    },
   },
   emerald: {
     label: "Performance Emerald",
@@ -403,8 +434,17 @@ export function resolveThemeOverrides(
   preset: AccentPreset,
   mode: ResolvedForgeTheme,
   custom: ThemeColors,
+  logoPalette: readonly string[] = [],
 ): ThemeColors {
-  const base = ACCENT_PRESET_TOKENS[preset][mode];
+  let base: ThemeColors;
+  if (isLogoPreset(preset)) {
+    const index = LOGO_ACCENT_PRESETS.indexOf(preset);
+    const seed = logoPalette[index] ?? logoPalette[0];
+    const secondary = logoPalette.find((color) => color !== seed);
+    base = seed ? logoThemeTokens(seed, mode, secondary) : {};
+  } else {
+    base = ACCENT_PRESET_TOKENS[preset][mode];
+  }
   const chart = custom.accent ?? base.accent;
   return { ...base, ...accentColors(custom), ...(chart ? { chart } : {}), ...custom };
 }
@@ -419,7 +459,9 @@ export function normalizePreferences(raw: unknown, fallbackBase?: WorkspacePrefe
 
   const rawAccent = obj.accentPreset;
   const accentPreset: AccentPreset =
-    typeof rawAccent === "string" && Object.hasOwn(ACCENT_PRESET_TOKENS, rawAccent) ? rawAccent : base.accentPreset;
+    typeof rawAccent === "string" && (Object.hasOwn(ACCENT_PRESET_TOKENS, rawAccent) || isLogoPreset(rawAccent as AccentPreset))
+      ? (rawAccent as AccentPreset)
+      : base.accentPreset;
 
   const brandTagline =
     typeof obj.brandTagline === "string"
@@ -547,6 +589,8 @@ const CustomizationContext = createContext<CustomizationContextValue | null>(nul
 export function CustomizationProvider({ children }: { children: React.ReactNode }) {
   const { authenticated, branchId, user, apiFetch } = useSession();
   const { resolved: resolvedTheme } = useTheme();
+  const { brand } = useBrand();
+  const logoPalette = brand.palette;
   const demo = isDemoMode();
 
   const [branchDefaultsState, setBranchDefaultsState] = useState<{ key: string; prefs: WorkspacePreferences } | null>(null);
@@ -646,7 +690,7 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
   const appearance = effectivePrefs.theme[resolvedTheme];
   const accentPreset = effectivePrefs.accentPreset;
   useEffect(() => {
-    const palette = resolveThemeOverrides(accentPreset, resolvedTheme, appearance.colors);
+    const palette = resolveThemeOverrides(accentPreset, resolvedTheme, appearance.colors, logoPalette);
     const root = document.documentElement;
     const properties = Object.entries(palette) as [ThemeColor, string][];
     for (const [color, value] of properties) {
@@ -661,7 +705,7 @@ export function CustomizationProvider({ children }: { children: React.ReactNode 
       root.style.removeProperty("--glass-transparency");
       root.removeAttribute("data-custom-glass-transparency");
     };
-  }, [accentPreset, appearance, resolvedTheme]);
+  }, [accentPreset, appearance, logoPalette, resolvedTheme]);
 
   const persistServer = useCallback(
     (next: WorkspacePreferences, expectedKey: string) => {

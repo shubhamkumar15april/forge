@@ -152,6 +152,8 @@ async function restore(dump, work, manifests) {
   await writeFile(preflight, `LOCK TABLE forge.branches IN ACCESS EXCLUSIVE MODE;
 DO $$ BEGIN IF EXISTS (SELECT 1 FROM forge.branches) OR EXISTS (SELECT 1 FROM auth.users)
 THEN RAISE EXCEPTION 'restore target already populated'; END IF; END $$;
+-- Migrations seed a default brand row; the backup carries the real one.
+DELETE FROM forge.brand_settings;
 `, { mode: 0o600 });
   const plainSql = join(work, "snapshot.sql");
   await run("pg_restore", ["--data-only", "--no-owner", "--no-privileges", "--file", plainSql, dump], env);

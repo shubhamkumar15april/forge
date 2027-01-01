@@ -1,9 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
+import { SortableTh, useTableSort } from "@/components/ui/data-table-tools";
+import { NoMatches } from "@/components/ui/empty-state";
+import { FilterBar, FilterSelect, SearchField } from "@/components/ui/filter-bar";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonRows } from "@/components/ui/skeleton";
+import { TableRegion } from "@/components/ui/table-region";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { useCustomization } from "@/lib/customization/preferences";
@@ -32,7 +38,7 @@ function renderMetadataEntries(raw: string) {
           {entries.map(([k, v]) => (
             <span
               key={k}
-              className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-[11px] text-[var(--color-text-secondary)]"
+              className="rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 py-0.5 text-xs text-[var(--color-text-secondary)]"
             >
               <span className="font-medium text-[var(--color-text-primary)]">{k}:</span> {String(v ?? "—")}
             </span>
@@ -57,7 +63,19 @@ export default function AuditPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const auditAccessors = useMemo(
+    () => ({
+      occurredAt: (row: AuditRow) => row.occurredAt,
+      actorRole: (row: AuditRow) => row.actorRole,
+      action: (row: AuditRow) => row.action,
+      entity: (row: AuditRow) => `${row.entityType}:${row.entityId}`,
+    }),
+    [],
+  );
+  const { sort: auditSort, toggleSort: toggleAuditSort, sortedRows: sortedAudit } = useTableSort(items, auditAccessors);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
@@ -95,7 +113,10 @@ export default function AuditPage() {
         setError(null);
       })
       .catch((err) => {
-        if (active) setError(err instanceof ApiProblemError ? err.message : "Audit log requires Owner role.");
+        if (active) setError(err instanceof ApiProblemError ? err.message : "Audit log requires Super admin role.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -116,12 +137,25 @@ export default function AuditPage() {
     );
   }
 
+  const filtersActive = Boolean(entityFilter.trim() || searchQuery.trim());
+  const clearFilters = () => {
+    setManualEntityFilter("");
+    setSearchQuery("");
+  };
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Immutable Audit Log"
         subtitle="Metadata-only operational audit events (zero PII/health data)"
-        actions={
+      />
+
+      <Notice tone="error">{error}</Notice>
+
+      <FilterBar
+        active={filtersActive}
+        onClear={clearFilters}
+        view={
           <ViewCustomizer
             sectionKey="audit"
             title="Audit Log"
@@ -145,106 +179,92 @@ export default function AuditPage() {
             onApplyFilter={(f) => setManualEntityFilter(f === "all" ? "" : f)}
           />
         }
-      />
+      >
+        <SearchField
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search action, entity ID, metadata…"
+          label="Search audit events"
+        />
+        <FilterSelect
+          label="Entity"
+          value={entityFilter}
+          onChange={setManualEntityFilter}
+        >
+          <option value="">All entities</option>
+          <option value="branch">Branch</option>
+          <option value="user">User</option>
+          <option value="member">Student</option>
+          <option value="membership">Enrolment</option>
+          <option value="payment">Payment</option>
+          <option value="refund">Refund</option>
+          <option value="invoice">Invoice</option>
+          <option value="attendance">Attendance</option>
+          <option value="booking">Booking</option>
+        </FilterSelect>
+      </FilterBar>
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-
-      <Card className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <label className="inline-flex items-center gap-2 text-xs font-medium">
-            <span>Entity filter:</span>
-            <select
-              value={entityFilter}
-              onChange={(e) => setManualEntityFilter(e.target.value)}
-              className="min-h-11 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm"
-            >
-              <option value="">All entities</option>
-              <option value="branch">branch</option>
-              <option value="user">user</option>
-              <option value="member">member</option>
-              <option value="membership">membership</option>
-              <option value="payment">payment</option>
-              <option value="refund">refund</option>
-              <option value="invoice">invoice</option>
-              <option value="attendance">attendance</option>
-              <option value="booking">booking</option>
-            </select>
-          </label>
-          <input
-            type="text"
-            aria-label="Search audit events"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search action, entity ID, metadata…"
-            className="min-h-11 w-64 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm"
+      <Card className="print-document space-y-4">
+        {loading && items.length === 0 ? (
+          <SkeletonRows label="audit entries" rows={6} />
+        ) : items.length === 0 ? (
+          <NoMatches
+            what="audit entries"
+            active={filtersActive}
+            onClear={clearFilters}
+            empty="No audit entries yet"
+            more={Boolean(nextCursor)}
           />
-        </div>
-
-        <div tabIndex={0} role="region" aria-label="Immutable audit log table" className="overflow-x-auto">
-          <table className="w-full text-left text-xs sm:text-sm">
-            <thead>
-              <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                <th className="py-2 pr-3">Occurred</th>
-                {!audView.hiddenColumns.includes("actor") ? <th className="py-2 pr-3">Actor Role</th> : null}
-                <th className="py-2 pr-3">Action</th>
-                {!audView.hiddenColumns.includes("entity") ? <th className="py-2 pr-3">Entity</th> : null}
-                {!audView.hiddenColumns.includes("metadata") ? <th className="py-2">Metadata</th> : null}
-              </tr>
-            </thead>
-            <tbody>
-              {items.length === 0 ? (
+        ) : (
+          <TableRegion label="Immutable audit log table" density={audView.density}>
+            <table className="data-table w-full text-left text-xs sm:text-sm">
+              <thead>
                 <tr>
-                  <td
-                    colSpan={
-                      5 -
-                      [
-                        audView.hiddenColumns.includes("actor"),
-                        audView.hiddenColumns.includes("entity"),
-                        audView.hiddenColumns.includes("metadata"),
-                      ].filter(Boolean).length
-                    }
-                    className="py-6 text-center text-xs text-[var(--color-text-secondary)]"
-                  >
-                    No audit entries match the selected filter.
-                  </td>
+                  <SortableTh column="occurredAt" label="Occurred" sort={auditSort} onToggle={toggleAuditSort} className="col-sticky" />
+                  {!audView.hiddenColumns.includes("actor") ? (
+                    <SortableTh column="actorRole" label="Actor Role" sort={auditSort} onToggle={toggleAuditSort} />
+                  ) : null}
+                  <SortableTh column="action" label="Action" sort={auditSort} onToggle={toggleAuditSort} />
+                  {!audView.hiddenColumns.includes("entity") ? (
+                    <SortableTh column="entity" label="Entity" sort={auditSort} onToggle={toggleAuditSort} />
+                  ) : null}
+                  {!audView.hiddenColumns.includes("metadata") ? <th>Metadata</th> : null}
                 </tr>
-              ) : (
-                items.map((row) => {
+              </thead>
+              <tbody>
+                {sortedAudit.map((row) => {
                   const pad = audView.density === "compact" ? "py-1.5" : "py-2.5";
                   return (
-                    <tr key={row.id} className="border-b border-[var(--color-border)]">
-                      <td className={cn("pr-3 font-mono text-xs whitespace-nowrap", pad)}>
+                    <tr key={row.id} className="stack-row">
+                      <td data-label="Occurred" className={cn("col-sticky font-mono text-xs whitespace-nowrap tabular-nums", pad)}>
                         {row.occurredAt.slice(0, 19).replace("T", " ")}
                       </td>
-                    {!audView.hiddenColumns.includes("actor") ? (
-                      <td className={cn("pr-3 capitalize", pad)}>{row.actorRole}</td>
-                    ) : null}
-                    <td className={cn("pr-3 font-mono text-xs", pad)}>{row.action}</td>
-                    {!audView.hiddenColumns.includes("entity") ? (
-                      <td className={cn("pr-3", pad)}>
-                        {row.entityType}:{row.entityId.slice(0, 10)}
-                      </td>
-                    ) : null}
-                    {!audView.hiddenColumns.includes("metadata") ? (
-                      <td className={pad}>{renderMetadataEntries(row.metadataJson)}</td>
-                    ) : null}
-                  </tr>
+                      {!audView.hiddenColumns.includes("actor") ? (
+                        <td data-label="Actor" className={cn("capitalize", pad)}>{row.actorRole}</td>
+                      ) : null}
+                      <td className={cn("cell-primary font-mono text-xs", pad)}>{row.action}</td>
+                      {!audView.hiddenColumns.includes("entity") ? (
+                        <td data-label="Entity" className={pad}>
+                          {row.entityType}:{row.entityId.slice(0, 10)}
+                        </td>
+                      ) : null}
+                      {!audView.hiddenColumns.includes("metadata") ? (
+                        <td data-label="Metadata" className={pad}>{renderMetadataEntries(row.metadataJson)}</td>
+                      ) : null}
+                    </tr>
                   );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                })}
+              </tbody>
+            </table>
+          </TableRegion>
+        )}
 
-        {nextCursor ? (
-          <Button type="button" variant="secondary" allowOffline onClick={() => void load(nextCursor)}>
-            Load more
-          </Button>
-        ) : null}
+        <ListFooter
+          shown={items.length}
+          hasMore={Boolean(nextCursor)}
+          onMore={() => void load(nextCursor)}
+          label="Load more"
+        />
       </Card>
     </div>
   );

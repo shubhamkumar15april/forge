@@ -5,11 +5,24 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { NoMatches } from "@/components/ui/empty-state";
+import { FilterBar, FilterSelect, SearchField } from "@/components/ui/filter-bar";
+import { FormSheet } from "@/components/ui/form-sheet";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
+import { SkeletonRows } from "@/components/ui/skeleton";
+import { SummaryCard } from "@/components/ui/summary-card";
+import { TableRegion } from "@/components/ui/table-region";
+import { Toast } from "@/components/ui/toast";
+import { WholeNumberInput } from "@/components/ui/whole-number-input";
+import { ArrowLeftRight, Plus } from "lucide-react";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 import { formatMoneyMinor } from "@/lib/format";
+import { can } from "@/lib/access/permissions";
 
 interface InventoryRow {
   id: string;
@@ -47,8 +60,14 @@ export default function InventoryPage() {
   const [delta, setDelta] = useState(5);
   const [reason, setReason] = useState("received");
   const [note, setNote] = useState("");
+  const [itemSheetOpen, setItemSheetOpen] = useState(false);
+  const [itemSheetError, setItemSheetError] = useState<string | null>(null);
+  const [movSheetOpen, setMovSheetOpen] = useState(false);
+  const [movSheetError, setMovSheetError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
@@ -104,6 +123,9 @@ export default function InventoryPage() {
       })
       .catch((err) => {
         if (active) setError(err instanceof ApiProblemError ? err.message : "Failed to load inventory.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -112,8 +134,9 @@ export default function InventoryPage() {
 
   const handleCreateItem = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setFeedback(null);
+    if (saving) return;
+    setItemSheetError(null);
+    setSaving(true);
     try {
       await apiFetch("/api/v1/inventory", {
         method: "POST",
@@ -128,28 +151,34 @@ export default function InventoryPage() {
       });
       setName("");
       setSupplier("");
-      setFeedback("Inventory item created.");
+      setItemSheetOpen(false);
+      setToast("Inventory item created.");
       await load();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to create item.");
+      setItemSheetError(err instanceof ApiProblemError ? err.message : "Failed to create item.");
+    } finally {
+      setSaving(false);
     }
   };
 
   const handleMovement = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedId) return;
-    setError(null);
-    setFeedback(null);
+    if (!selectedId || saving) return;
+    setMovSheetError(null);
+    setSaving(true);
     try {
       const { data } = await apiFetch<{ onHand: number; status: string }>(`/api/v1/inventory/${selectedId}/movements`, {
         method: "POST",
         body: { delta, reason, note: note.trim() || null },
       });
       setNote("");
-      setFeedback(`Stock movement recorded (on hand: ${data.onHand}, status: ${data.status}).`);
+      setMovSheetOpen(false);
+      setToast(`Stock movement recorded (on hand: ${data.onHand}, status: ${data.status}).`);
       await load();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to record stock movement.");
+      setMovSheetError(err instanceof ApiProblemError ? err.message : "Failed to record stock movement.");
+    } finally {
+      setSaving(false);
     }
   };
 
@@ -164,7 +193,7 @@ export default function InventoryPage() {
   if (demo) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Inventory" subtitle="Append-only stock movements with row-locked non-negative balance" />
+        <PageHeader title="Costumes & Merchandise" subtitle="Append-only stock movements with row-locked non-negative balance" />
         <Card>
           <CardTitle>Inventory (Demo)</CardTitle>
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Row-locked stock movements run in server mode.</p>
@@ -173,22 +202,58 @@ export default function InventoryPage() {
     );
   }
 
-  const canManage = user?.role === "owner" || user?.role === "manager";
+  const canManage = can(user, "inventory.manage");
   const showOnHand = !invView.hiddenColumns.includes("onHand");
   const showReorderAt = !invView.hiddenColumns.includes("reorderAt");
   const showUnitCost = !invView.hiddenColumns.includes("unitCost");
   const showStatus = !invView.hiddenColumns.includes("status");
   const cellPad = invView.density === "compact" ? "py-1.5" : "py-2.5";
 
+  const filtersActive = Boolean(searchQuery.trim() || stockFilter !== "all");
+  const clearFilters = () => {
+    setSearchQuery("");
+    setFilterOverride("all");
+  };
+  const lowCount = items.filter((i) => i.status === "low").length;
+  const outCount = items.filter((i) => i.status === "out").length;
+
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Inventory"
+        title="Costumes & Merchandise"
         subtitle="Append-only stock movements with row-locked non-negative balance"
         actions={
+          canManage ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <Button type="button" variant="secondary" onClick={() => { setMovSheetError(null); setMovSheetOpen(true); }}>
+                <ArrowLeftRight className="h-4 w-4" aria-hidden="true" />
+                <span>Record movement</span>
+              </Button>
+              <Button type="button" onClick={() => { setItemSheetError(null); setItemSheetOpen(true); }}>
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                <span>Add item</span>
+              </Button>
+            </div>
+          ) : undefined
+        }
+      />
+
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
+
+      <div className="stat-strip grid-cols-1 sm:grid-cols-3">
+        <SummaryCard label="Loaded items" value={items.length} />
+        <SummaryCard label="Low stock" value={lowCount} tone={lowCount > 0 ? "warning" : "neutral"} />
+        <SummaryCard label="Out of stock" value={outCount} tone={outCount > 0 ? "danger" : "neutral"} />
+      </div>
+
+      <FilterBar
+        active={filtersActive}
+        onClear={clearFilters}
+        view={
           <ViewCustomizer
             sectionKey="inventory"
-            title="Inventory"
+            title="Costumes & Merchandise"
             columns={[
               { id: "onHand", label: "On Hand" },
               { id: "reorderAt", label: "Reorder At" },
@@ -203,86 +268,182 @@ export default function InventoryPage() {
             onApplyFilter={setFilterOverride}
           />
         }
-      />
+      >
+        <SearchField
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search item, category, supplier…"
+          label="Search stock items"
+        />
+        <FilterSelect
+          label="Stock"
+          value={stockFilter}
+          onChange={setFilterOverride}
+         neutral="all">
+          <option value="all">All stock</option>
+          <option value="low">Low &amp; Out only</option>
+          <option value="out">Out of stock</option>
+        </FilterSelect>
+      </FilterBar>
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Card className="space-y-4">
+        <CardTitle>Stock Items</CardTitle>
+        {loading && items.length === 0 ? (
+          <SkeletonRows label="Loading inventory" rows={5} />
+        ) : filteredItems.length === 0 ? (
+          <NoMatches
+            what="inventory items"
+            active={filtersActive}
+            onClear={clearFilters}
+            empty="No inventory items yet"
+            more={Boolean(nextCursor)}
+          />
+        ) : (
+          <TableRegion label="Inventory stock items table">
+            <table className="data-table w-full text-left text-sm">
+              <thead>
+                <tr>
+                  <th>Item</th>
+                  {showOnHand ? <th className="text-right">On Hand</th> : null}
+                  {showReorderAt ? <th className="text-right">Reorder At</th> : null}
+                  {showUnitCost ? <th className="text-right">Unit Cost</th> : null}
+                  {showStatus ? <th>Status</th> : null}
+                  {canManage ? <th className="text-right">Actions</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredItems.map((i) => (
+                  <tr key={i.id} className="stack-row">
+                    <td className={`cell-primary ${cellPad}`}>
+                      <p className="font-medium">{i.name}</p>
+                      <p className="text-xs text-[var(--color-text-secondary)]">{i.category}</p>
+                    </td>
+                    {showOnHand ? (
+                      <td data-label="On hand" className={`tabular-nums ${cellPad} font-semibold sm:text-right`}>
+                        {i.onHand} {i.unit}
+                      </td>
+                    ) : null}
+                    {showReorderAt ? (
+                      <td data-label="Reorder at" className={`tabular-nums ${cellPad} sm:text-right`}>{i.reorderThreshold}</td>
+                    ) : null}
+                    {showUnitCost ? (
+                      <td data-label="Unit cost" className={`tabular-nums ${cellPad} sm:text-right`}>
+                        {formatMoneyMinor(i.unitCostMinor, i.currency)}
+                      </td>
+                    ) : null}
+                    {showStatus ? (
+                      <td data-label="Status" className={cellPad}>
+                        <StatusBadge
+                          tone={i.status === "ok" ? "active" : i.status === "low" ? "warning" : "danger"}
+                          label={i.status.replace(/^./, (c) => c.toUpperCase())}
+                        />
+                      </td>
+                    ) : null}
+                    {canManage ? (
+                      <td data-label="Actions" className={`${cellPad} sm:text-right`}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setSelectedId(i.id);
+                            setMovSheetError(null);
+                            setMovSheetOpen(true);
+                          }}
+                        >
+                          Adjust
+                        </Button>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableRegion>
+        )}
+        <ListFooter
+          shown={filteredItems.length}
+          hasMore={Boolean(nextCursor)}
+          loading={loadingMore}
+          onMore={() => void loadMore()}
+          label="Load more items"
+        />
+      </Card>
 
       {canManage ? (
-        <div className="grid gap-6 lg:grid-cols-2">
-          <Card>
-            <CardTitle className="mb-3">Add inventory item</CardTitle>
-            <form onSubmit={handleCreateItem} className="grid gap-3 sm:grid-cols-2">
-              <div className="sm:col-span-2">
+        <>
+          <FormSheet
+            open={itemSheetOpen}
+            onOpenChange={setItemSheetOpen}
+            title="Add inventory item"
+            description="Draft stays saved if you close this panel."
+            error={itemSheetError}
+          >
+            <form onSubmit={handleCreateItem} className="space-y-3">
+              <div>
                 <label htmlFor="inv-name" className="mb-1 block text-xs font-medium">
-                  Item name (required)
+                  Item name <RequiredMark />
                 </label>
                 <input
                   id="inv-name"
                   required
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field"
                 />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="inv-cat" className="mb-1 block text-xs font-medium">
+                    Category
+                  </label>
+                  <input
+                    id="inv-cat"
+                    value={category}
+                    onChange={(e) => setCategory(e.target.value)}
+                    className="field"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="inv-unit" className="mb-1 block text-xs font-medium">
+                    Unit
+                  </label>
+                  <input
+                    id="inv-unit"
+                    value={unit}
+                    onChange={(e) => setUnit(e.target.value)}
+                    className="field"
+                  />
+                </div>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div>
+                  <label htmlFor="inv-thr" className="mb-1 block text-xs font-medium">
+                    Reorder threshold
+                  </label>
+                  <WholeNumberInput
+                    id="inv-thr"
+                    value={String(threshold)}
+                    onValueChange={(v) => setThreshold(v === "" ? 0 : Number(v))}
+                    className="field"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="inv-cost" className="mb-1 block text-xs font-medium">
+                    Unit cost
+                  </label>
+                  <input
+                    id="inv-cost"
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    value={unitCostMajor}
+                    onChange={(e) => setUnitCostMajor(e.target.value)}
+                    className="field tabular-nums"
+                  />
+                </div>
               </div>
               <div>
-                <label htmlFor="inv-cat" className="mb-1 block text-xs font-medium">
-                  Category
-                </label>
-                <input
-                  id="inv-cat"
-                  value={category}
-                  onChange={(e) => setCategory(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="inv-unit" className="mb-1 block text-xs font-medium">
-                  Unit
-                </label>
-                <input
-                  id="inv-unit"
-                  value={unit}
-                  onChange={(e) => setUnit(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="inv-thr" className="mb-1 block text-xs font-medium">
-                  Reorder threshold
-                </label>
-                <input
-                  id="inv-thr"
-                  type="number"
-                  min={0}
-                  value={threshold}
-                  onChange={(e) => setThreshold(Number(e.target.value))}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div>
-                <label htmlFor="inv-cost" className="mb-1 block text-xs font-medium">
-                  Unit cost
-                </label>
-                <input
-                  id="inv-cost"
-                  type="number"
-                  min="0"
-                  step="0.01"
-                  value={unitCostMajor}
-                  onChange={(e) => setUnitCostMajor(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-                />
-              </div>
-              <div className="sm:col-span-2">
                 <label htmlFor="inv-sup" className="mb-1 block text-xs font-medium">
                   Supplier
                 </label>
@@ -290,17 +451,27 @@ export default function InventoryPage() {
                   id="inv-sup"
                   value={supplier}
                   onChange={(e) => setSupplier(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field"
                 />
               </div>
-              <div className="sm:col-span-2">
-                <Button type="submit">Create item</Button>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <Button type="button" variant="secondary" onClick={() => setItemSheetOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" loading={saving}>
+                  Create item
+                </Button>
               </div>
             </form>
-          </Card>
+          </FormSheet>
 
-          <Card>
-            <CardTitle className="mb-3">Record stock movement</CardTitle>
+          <FormSheet
+            open={movSheetOpen}
+            onOpenChange={setMovSheetOpen}
+            title="Record stock movement"
+            description="Draft stays saved if you close this panel."
+            error={movSheetError}
+          >
             <form onSubmit={handleMovement} className="space-y-3">
               <div>
                 <label htmlFor="mov-item" className="mb-1 block text-xs font-medium">
@@ -310,7 +481,7 @@ export default function InventoryPage() {
                   id="mov-item"
                   value={selectedId}
                   onChange={(e) => setSelectedId(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field"
                 >
                   {items.map((i) => (
                     <option key={i.id} value={i.id}>
@@ -322,7 +493,7 @@ export default function InventoryPage() {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
                   <label htmlFor="mov-delta" className="mb-1 block text-xs font-medium">
-                    Delta (+ receive / - issue)
+                    Delta (+ receive / - issue) <RequiredMark />
                   </label>
                   <input
                     id="mov-delta"
@@ -330,7 +501,7 @@ export default function InventoryPage() {
                     required
                     value={delta}
                     onChange={(e) => setDelta(Number(e.target.value))}
-                    className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                    className="field tabular-nums"
                   />
                 </div>
                 <div>
@@ -341,7 +512,7 @@ export default function InventoryPage() {
                     id="mov-reason"
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                    className="field"
                   >
                     <option value="received">Received</option>
                     <option value="issued">Issued</option>
@@ -358,81 +529,21 @@ export default function InventoryPage() {
                   id="mov-note"
                   value={note}
                   onChange={(e) => setNote(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field"
                 />
               </div>
-              <Button type="submit" disabled={!selectedId}>
-                Record movement
-              </Button>
+              <div className="flex flex-wrap justify-end gap-2 pt-2">
+                <Button type="button" variant="secondary" onClick={() => setMovSheetOpen(false)}>
+                  Cancel
+                </Button>
+                <Button type="submit" disabled={!selectedId} loading={saving}>
+                  Record movement
+                </Button>
+              </div>
             </form>
-          </Card>
-        </div>
+          </FormSheet>
+        </>
       ) : null}
-
-      <Card>
-        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-          <CardTitle>Stock Items</CardTitle>
-          <input
-            type="text"
-            aria-label="Search stock items"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search item, category, supplier…"
-            className="min-h-10 w-56 rounded-lg border border-[var(--color-border)] px-3 text-xs"
-          />
-        </div>
-        {filteredItems.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-secondary)]">No inventory items match the selected view.</p>
-        ) : (
-          <div tabIndex={0} role="region" aria-label="Inventory stock items table" className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead>
-                <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                  <th className="py-2 pr-3">Item</th>
-                  {showOnHand ? <th className="py-2 pr-3">On Hand</th> : null}
-                  {showReorderAt ? <th className="py-2 pr-3">Reorder At</th> : null}
-                  {showUnitCost ? <th className="py-2 pr-3">Unit Cost</th> : null}
-                  {showStatus ? <th className="py-2">Status</th> : null}
-                </tr>
-              </thead>
-              <tbody>
-                {filteredItems.map((i) => (
-                  <tr key={i.id} className="border-b border-[var(--color-border)]">
-                    <td className={`${cellPad} pr-3`}>
-                      <p className="font-medium">{i.name}</p>
-                      <p className="text-xs text-[var(--color-text-secondary)]">{i.category}</p>
-                    </td>
-                    {showOnHand ? (
-                      <td className={`tabular-nums ${cellPad} pr-3 font-semibold`}>
-                        {i.onHand} {i.unit}
-                      </td>
-                    ) : null}
-                    {showReorderAt ? <td className={`tabular-nums ${cellPad} pr-3`}>{i.reorderThreshold}</td> : null}
-                    {showUnitCost ? (
-                      <td className={`tabular-nums ${cellPad} pr-3`}>{formatMoneyMinor(i.unitCostMinor, i.currency)}</td>
-                    ) : null}
-                    {showStatus ? (
-                      <td className={cellPad}>
-                        <StatusBadge
-                          tone={i.status === "ok" ? "active" : i.status === "low" ? "warning" : "danger"}
-                          label={i.status.toUpperCase()}
-                        />
-                      </td>
-                    ) : null}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-        {nextCursor ? (
-          <div className="mt-3 flex justify-center border-t border-[var(--color-border)] pt-3">
-            <Button type="button" variant="secondary" size="sm" loading={loadingMore} onClick={() => void loadMore()}>
-              Load more items
-            </Button>
-          </div>
-        ) : null}
-      </Card>
     </div>
   );
 }

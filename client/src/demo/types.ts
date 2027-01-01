@@ -17,6 +17,8 @@ export interface DemoBranch {
   financialYearStartMonth: number;
 }
 
+export type DemoMemberDetails = Partial<Pick<DemoMember, "gender" | "maritalStatus" | "dateOfBirth" | "address" | "emergencyContact" | "emergencyRelation" | "expiresOn" | "discountMinor" | "discountTimes">>;
+
 export interface DemoMember {
   id: string;
   branchId: string;
@@ -28,6 +30,15 @@ export interface DemoMember {
   notes: string | null;
   status: "active" | "anonymized";
   createdAt: string;
+  gender?: string | null;
+  maritalStatus?: string | null;
+  dateOfBirth?: string | null;
+  address?: string | null;
+  emergencyContact?: string | null;
+  emergencyRelation?: string | null;
+  expiresOn?: string | null;
+  discountMinor?: number | null;
+  discountTimes?: number | null;
 }
 
 export interface DemoTrainer {
@@ -132,9 +143,12 @@ export interface DemoPayment {
   memberId: string;
   amountMinor: number;
   currency: string;
-  method: "cash" | "card_manual" | "bank_transfer" | "upi_manual" | "other";
+  method: "cash" | "card_manual" | "bank_transfer" | "upi_manual" | "other" | "razorpay";
   receivedAt: string;
   externalReference: string | null;
+  receivedByName?: string | null;
+  note?: string | null;
+  gatewayMethod?: string | null;
 }
 
 export interface DemoPaymentAllocation {

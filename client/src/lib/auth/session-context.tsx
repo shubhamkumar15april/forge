@@ -4,9 +4,27 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { ApiProblemError, createForgeApiClient, parseProblemResponse, type SessionResponse } from "@/lib/api/client";
 import { isDemoMode } from "@/lib/data/mode";
 import { OnlineStatusProvider, useOnlineStatus } from "@/lib/auth/online-context";
+import { cloneValue, invalidateAfterWrite, readCache, writeCache, type CacheEntry } from "@/lib/api/get-cache";
+import { readStoredBrand, storedBrandVersion } from "@/lib/brand/brand-storage";
+import { pushApi, turnPushOff } from "@/lib/push-client";
 
 const LOGOUT_EVENT_STORAGE_KEY = "forge.auth.logout-at";
 const LOGGED_OUT_SESSION_KEY = "forge.auth.logged-out";
+/** How often a window regaining focus may re-check the session. 401s re-check at once anyway. */
+const FOCUS_SESSION_CHECK_MS = 60_000;
+/** Reads the startup request (`GET /bootstrap`) answers, so they never make their own call on page load. */
+const BOOTSTRAP_SEEDED_PATHS = new Set(["/api/v1/branding", "/api/v1/branches", "/api/v1/me/preferences", "/api/v1/overview/alerts"]);
+
+interface BootstrapResponse {
+  session: SessionResponse;
+  brandingVersion: number;
+  branding: Record<string, unknown> | null;
+  branches: unknown;
+  preferences: unknown;
+  overviewAlerts: unknown;
+  /** Null when this person has no notifications page. */
+  unreadNotifications: number | null;
+}
 
 function setLoggedOutMarkers() {
   if (typeof window === "undefined") return;
@@ -53,6 +71,8 @@ export interface ApiFetchOptions {
   body?: unknown;
   idempotencyKey?: string;
   ifMatch?: string | number;
+  /** Skip the in-memory GET cache and ask the server (for explicit "refresh" actions). */
+  fresh?: boolean;
 }
 
 export interface ApiFetchResult<T> {
@@ -81,7 +101,14 @@ interface SessionContextValue {
   user: SessionResponse["user"];
   branchId: string | null;
   branchName: string | null;
+  /** IANA time zone of the active branch (null until the session loads). */
+  branchTimeZone: string | null;
+  /** ISO currency of the active branch (null until the session loads). */
+  branchCurrency: string | null;
   branches: BranchSummary[];
+  /** Notifications that arrived since the bell was last opened. */
+  unreadNotifications: number;
+  setUnreadNotifications: React.Dispatch<React.SetStateAction<number>>;
   refreshSession: () => Promise<void>;
   refreshBranches: () => Promise<void>;
   switchBranch: (branchId: string) => Promise<void>;
@@ -106,17 +133,57 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
   const [loading, setLoading] = useState(true);
   const [session, setSession] = useState<SessionResponse | null>(null);
   const [branches, setBranches] = useState<BranchSummary[]>([]);
+  const [unreadNotifications, setUnreadNotifications] = useState(0);
   // Kept strictly in memory (Part 1 section A6.1); never stored in localStorage/sessionStorage.
   const [csrfStore] = useState(() => new InMemoryCsrfStore());
   const inFlightSessionRef = useRef<Promise<SessionResponse | null> | null>(null);
   const inFlightGetsRef = useRef<Map<string, Promise<ApiFetchResult<unknown>>>>(new Map());
   const sessionReqSeqRef = useRef<number>(0);
   const lastSessionCheckAtRef = useRef<number>(0);
+  const getCacheRef = useRef<Map<string, CacheEntry>>(new Map());
+  const bootstrapRef = useRef<Promise<BootstrapResponse | null> | null>(null);
+  const bootstrapSessionUsedRef = useRef(false);
+  const identityRef = useRef<string | null>(null);
   const online = useOnlineStatus();
 
   const getCsrfToken = useCallback(() => csrfStore.get(), [csrfStore]);
   const setCsrfToken = useCallback((token: string | null) => csrfStore.set(token), [csrfStore]);
   const apiClient = useMemo(() => createForgeApiClient(() => csrfStore.get()), [csrfStore]);
+
+  /**
+   * One request on page load for the session, brand, branch list, preferences and
+   * header badges. Started by whichever needs it first; the answers are put in the
+   * GET cache so the providers' own reads are served without a network call.
+   * Returns null (and everything falls back to separate calls) if it fails.
+   */
+  const ensureBootstrap = useCallback((): Promise<BootstrapResponse | null> => {
+    if (bootstrapRef.current) return bootstrapRef.current;
+    const knownBrandVersion = storedBrandVersion();
+    const path = `/api/v1/bootstrap${knownBrandVersion ? `?brandVersion=${knownBrandVersion}` : ""}`;
+    bootstrapRef.current = (async () => {
+      try {
+        const response = await fetch(path, { credentials: "include", cache: "no-store", headers: { Accept: "application/json" } });
+        if (!response.ok) return null;
+        const data = (await response.json()) as BootstrapResponse;
+        if (!data?.session) return null;
+        const cache = getCacheRef.current;
+        const brand = data.branding ?? (() => {
+          const stored = readStoredBrand();
+          return stored && stored.version === data.brandingVersion ? stored : null;
+        })();
+        if (brand) writeCache(cache, "/api/v1/branding", { data: brand, etag: null });
+        if (data.branches) writeCache(cache, "/api/v1/branches", { data: data.branches, etag: null });
+        if (data.preferences) writeCache(cache, "/api/v1/me/preferences", { data: data.preferences, etag: null });
+        if (data.overviewAlerts) writeCache(cache, "/api/v1/overview/alerts", { data: data.overviewAlerts, etag: null });
+        setUnreadNotifications(data.unreadNotifications ?? 0);
+        lastSessionCheckAtRef.current = Date.now();
+        return data;
+      } catch {
+        return null;
+      }
+    })();
+    return bootstrapRef.current;
+  }, []);
 
   const fetchSessionPayload = useCallback(
     async (force = false): Promise<{ session: SessionResponse | null; stale: boolean }> => {
@@ -132,6 +199,16 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
           },
           stale: false,
         };
+      }
+
+      if (!force && !bootstrapSessionUsedRef.current) {
+        bootstrapSessionUsedRef.current = true;
+        const boot = await ensureBootstrap();
+        if (boot) {
+          csrfStore.set(boot.session.csrfToken || null);
+          if (boot.session.authenticated) clearLoggedOutMarker();
+          return { session: boot.session, stale: false };
+        }
       }
 
       if (!force && inFlightSessionRef.current) {
@@ -179,7 +256,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       const sessionData = await requestPromise;
       return { session: sessionData, stale: isStale };
     },
-    [apiClient, csrfStore],
+    [apiClient, csrfStore, ensureBootstrap],
   );
 
   const refreshSession = useCallback(async () => {
@@ -196,6 +273,13 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
     async <T,>(path: string, options: ApiFetchOptions = {}): Promise<ApiFetchResult<T>> => {
       const method = (options.method ?? "GET").toUpperCase();
       const canCoalesce = SAFE_METHODS.has(method) && options.body === undefined;
+      const cache = getCacheRef.current;
+
+      if (canCoalesce && !options.fresh && !isDemoMode()) {
+        if (BOOTSTRAP_SEEDED_PATHS.has(path)) await ensureBootstrap();
+        const cached = readCache<ApiFetchResult<T>>(cache, path);
+        if (cached) return cloneValue(cached);
+      }
 
       const execute = async (retriedCsrf: boolean, retriedAuth: boolean): Promise<ApiFetchResult<T>> => {
         if (!SAFE_METHODS.has(method) && !csrfStore.get() && !isDemoMode()) {
@@ -255,6 +339,11 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
         const etag = response.headers.get("ETag");
         const text = await response.text();
         const parsed = text ? (JSON.parse(text) as T) : ({} as T);
+        if (canCoalesce) {
+          writeCache(cache, path, cloneValue({ data: parsed, etag }));
+        } else {
+          invalidateAfterWrite(cache, path);
+        }
         if (
           parsed &&
           typeof parsed === "object" &&
@@ -282,7 +371,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       inFlightGetsRef.current.set(key, promise as Promise<ApiFetchResult<unknown>>);
       return promise;
     },
-    [csrfStore, fetchSessionPayload],
+    [csrfStore, ensureBootstrap, fetchSessionPayload],
   );
 
   const refreshBranches = useCallback(async () => {
@@ -291,7 +380,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       return;
     }
     try {
-      const { data } = await apiFetch<{ currentBranchId: string | null; items: BranchSummary[] }>("/api/v1/branches");
+      const { data } = await apiFetch<{ currentBranchId: string | null; items: BranchSummary[] }>("/api/v1/branches", { fresh: true });
       setBranches(data.items);
     } catch {
       // Keep prior branch list if background refresh fails
@@ -352,6 +441,13 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
   }, [apiFetch, refreshBranches]);
 
   useEffect(() => {
+    // A different person or branch must never see the previous one's cached reads.
+    const identity = session?.authenticated ? `${session.user?.id ?? ""}:${session.branchId ?? ""}` : null;
+    if (identityRef.current && identity && identityRef.current !== identity) getCacheRef.current.clear();
+    if (identity) identityRef.current = identity;
+  }, [session]);
+
+  useEffect(() => {
     if (isDemoMode() || !session?.authenticated || session.mustChangePassword) {
       return;
     }
@@ -369,6 +465,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
   const logout = useCallback(async (options?: { redirect?: boolean }) => {
     if (isDemoMode()) return;
     let logoutSucceeded = false;
+    await turnPushOff("/", pushApi(apiFetch)).catch(() => undefined);
     try {
       await apiFetch("/api/v1/auth/logout", { method: "POST" });
       logoutSucceeded = true;
@@ -376,6 +473,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       // Ignore network/already-expired errors and clear client session state unconditionally
     }
     csrfStore.set(null);
+    getCacheRef.current.clear();
     setSession(null);
     setBranches([]);
     setLoggedOutMarkers();
@@ -426,7 +524,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === "hidden") return;
       if (hasLoggedOutMarker()) {
         setSession(null);
-      } else if (Date.now() - lastSessionCheckAtRef.current < 5000) {
+      } else if (Date.now() - lastSessionCheckAtRef.current < FOCUS_SESSION_CHECK_MS) {
         return;
       }
       syncSession(true);
@@ -469,8 +567,12 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       user: session?.user ?? null,
       branchId: session?.branchId ?? null,
       branchName: session?.branchName ?? null,
+      branchTimeZone: session?.branchTimeZone ?? null,
+      branchCurrency: session?.branchCurrency ?? null,
       branches,
       refreshSession,
+      unreadNotifications,
+      setUnreadNotifications,
       refreshBranches,
       switchBranch,
       createBranch,
@@ -480,7 +582,7 @@ function SessionProviderInner({ children }: { children: React.ReactNode }) {
       apiFetch,
       apiClient,
     }),
-    [loading, session, online, branches, refreshSession, refreshBranches, switchBranch, createBranch, getCsrfToken, setCsrfToken, logout, apiFetch, apiClient],
+    [loading, session, online, branches, unreadNotifications, refreshSession, refreshBranches, switchBranch, createBranch, getCsrfToken, setCsrfToken, logout, apiFetch, apiClient],
   );
 
   return <SessionContext.Provider value={value}>{children}</SessionContext.Provider>;

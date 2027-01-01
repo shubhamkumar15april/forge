@@ -12,6 +12,19 @@ import { defaultPolicies } from "../branches";
 import { badLogin, normalizedEmail, providerPassword, provisionAccount, throttle, validatePassword } from "./credentials";
 import { issue, logout, refreshCsrf, sessionCookie, sessionUser, switchBranch, type User } from "./session";
 
+/** What `GET /session` returns; `GET /bootstrap` embeds the same object. */
+export function sessionPayload(context: Context) {
+  const s = context.session;
+  const b = s && context.branchCache?.id === s.branchId ? context.branchCache : null;
+  return {
+    authenticated: !!s, user: s && sessionUser(s.userId, s.displayName, s.role, s.sectionAccess ?? null, s),
+    branchId: s?.branchId ?? null, branchName: s?.branchName ?? null,
+    branchTimeZone: b?.timeZone ?? null, branchCurrency: b?.currency ?? null,
+    expiresAt: s?.expiresAt ?? null,
+    csrfToken: context.csrfToken, mustChangePassword: s?.mustChangePassword ?? false,
+  };
+}
+
 async function setup(context: Context) {
   await throttle(context, "setup");
   const body = await json(context);
@@ -64,6 +77,7 @@ async function setup(context: Context) {
 async function login(context: Context) {
   const body = await json(context);
   const email = normalizedEmail(body.email);
+  const client = body.client === "app" ? "app" : "web";
   await throttle(context, "auth-ip", "", 10, "ip");
   await throttle(context, "auth", email);
   const password = body.password;
@@ -94,6 +108,11 @@ async function login(context: Context) {
       WHERE id=$1 AND (locked_until IS NULL OR locked_until<=now())
     `, [account.id]);
     badLogin();
+  }
+  if (client === "app" && account.role !== "member") {
+    // The password was right, so saying which login this is reveals nothing new.
+    await provider.signOut({ scope: "local" });
+    throw new Problem(403, "student-login-required", "This app is for students. Staff can sign in on the academy website.");
   }
   const claims = await provider.getClaims(data.session.access_token);
   const authSessionId = claims.data?.claims.session_id;
@@ -136,7 +155,7 @@ async function login(context: Context) {
       return { mfaRequired: true, mfaChallengeToken: challenge, user: null, mustChangePassword: false, csrfToken: context.csrfToken, expiresAt: null };
     }
     await context.db.rows("UPDATE forge.users SET last_login_at=now() WHERE id=$1", [current.id]);
-    return { mfaRequired: false, mfaChallengeToken: null, ...await issue(context, current, authSessionId) };
+    return { mfaRequired: false, mfaChallengeToken: null, ...await issue(context, current, authSessionId, undefined, client) };
   });
 }
 
@@ -187,14 +206,7 @@ async function changePassword(context: Context) {
 export const authRoutes: Route[] = [
   { method: "GET", path: "/setup/status", access: "public", handler: async ({ db }) => ({ initialized: !!await db.one("SELECT 1 FROM forge.branches LIMIT 1") }) },
   { method: "POST", path: "/setup", access: "public", handler: setup },
-  { method: "GET", path: "/session", access: "public", async handler(context) {
-    const s = context.session;
-    return {
-      authenticated: !!s, user: s && sessionUser(s.userId, s.displayName, s.role),
-      branchId: s?.branchId ?? null, branchName: s?.branchName ?? null, expiresAt: s?.expiresAt ?? null,
-      csrfToken: context.csrfToken, mustChangePassword: s?.mustChangePassword ?? false,
-    };
-  } },
+  { method: "GET", path: "/session", access: "public", handler: async context => sessionPayload(context) },
   { method: "POST", path: "/auth/login", access: "public", handler: login },
   { method: "POST", path: "/auth/logout", access: "session", handler: logout },
   { method: "POST", path: "/auth/change-password", access: "session", handler: changePassword },

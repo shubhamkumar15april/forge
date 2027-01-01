@@ -8,6 +8,7 @@ import { decodeKeysetCursor, finalizeKeysetPage, ilikePattern } from "../api/pag
 import { gymDay } from "../domain/dates";
 import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
+import { can } from "../../lib/access/permissions";
 
 const queryDay = (context: Context, key: string) => {
   const value = context.query.get(key);
@@ -133,8 +134,8 @@ async function moveInventory(context: Context) {
   const delta = integer(input.delta, "delta", -2_147_483_648, 2_147_483_647);
   if (!delta) invalid("Inventory movement delta must be nonzero.");
   return context.db.transaction(async () => {
-    const item = await context.db.one<{ id: string; reorder_threshold: number }>(
-      "SELECT id,reorder_threshold FROM forge.inventory_items WHERE id=$1 AND branch_id=$2 FOR UPDATE", [context.params.id, a.branchId]);
+    const item = await context.db.one<{ id: string; reorder_threshold: number; unit_cost_minor: string }>(
+      "SELECT id,reorder_threshold,unit_cost_minor FROM forge.inventory_items WHERE id=$1 AND branch_id=$2 FOR UPDATE", [context.params.id, a.branchId]);
     if (!item) missing("Inventory item not found.");
     const totals = await context.db.one<{ stock: string }>(
       "SELECT coalesce(sum(delta),0) AS stock FROM forge.inventory_movements WHERE item_id=$1 AND branch_id=$2", [item.id, a.branchId]);
@@ -145,7 +146,7 @@ async function moveInventory(context: Context) {
     const movementId = id("imv");
     await insert(context.db, "inventory_movements", {
       id: movementId, branch_id: a.branchId, item_id: item.id, delta, reason: optional(input.reason, "reason", 64) ?? "count_adjustment",
-      note: optional(input.note, "note", 300), created_by: a.userId, created_at: new Date(),
+      note: optional(input.note, "note", 300), unit_cost_minor: item.unit_cost_minor, created_by: a.userId, created_at: new Date(),
     });
     await audit(context, "inventory.movement", "inventory_item", item.id, { delta, onHand });
     return created(context, "/inventory", { movementId, itemId: item.id, onHand, status: onHand === 0 ? "out" : onHand <= item.reorder_threshold ? "low" : "ok" });
@@ -216,12 +217,12 @@ async function editMaintenance(context: Context) {
       SELECT id,version,status,assignee_user_id FROM forge.maintenance_tasks WHERE id=$1 AND branch_id=$2 FOR UPDATE
     `, [context.params.id, a.branchId]);
     if (!task) missing("Maintenance task not found.");
-    if (!management.some(role => a.role === role) && a.userId !== task.assignee_user_id) {
-      forbidden("Only management or the assigned trainer may update maintenance tasks.");
+    if (!can(a, "equipment.manage") && a.userId !== task.assignee_user_id) {
+      forbidden("Only management or the assigned instructor may update maintenance tasks.");
     }
     matchVersion(context, task.version);
     const status = input.status == null ? task.status : choice(input.status, "status", ["open", "in_progress", "done"]);
-    const target = input.assigneeUserId != null && management.some(role => a.role === role)
+    const target = input.assigneeUserId != null && can(a, "equipment.manage")
       ? await assignee(context, input.assigneeUserId) : task.assignee_user_id;
     await context.db.rows(`
       UPDATE forge.maintenance_tasks SET status=$2,assignee_user_id=$3,version=version+1,

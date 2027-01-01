@@ -176,7 +176,7 @@ export function MemberCombobox({
         })
         .catch(() => {
           if (cancelled) return;
-          setFetchError("Could not search members right now.");
+          setFetchError("Could not search students right now.");
           setLoading(false);
         });
     }, 180);
@@ -303,6 +303,12 @@ export function MemberCombobox({
           setQuery("");
           setOpen(true);
         }}
+        onClick={() => {
+          if (disabled || open) return;
+          setEditing(true);
+          setQuery("");
+          setOpen(true);
+        }}
         onChange={(e) => {
           setEditing(true);
           setQuery(e.target.value);
@@ -319,7 +325,7 @@ export function MemberCombobox({
 
       {editing && !open && query.trim().length > 0 && !value ? (
         <p className="mt-1 text-xs text-[var(--color-danger)]">
-          Pick a member from the dropdown list to select them.
+          Pick a student from the dropdown list to select them.
         </p>
       ) : null}
 
@@ -332,13 +338,13 @@ export function MemberCombobox({
         >
           {loading ? (
             <li className="px-3 py-2 text-xs text-[var(--color-text-muted)]">
-              Searching members…
+              Searching students…
             </li>
           ) : fetchError ? (
             <li className="px-3 py-2 text-xs text-[var(--color-danger)]">{fetchError}</li>
           ) : options.length === 0 ? (
             <li className="px-3 py-2 text-xs text-[var(--color-text-muted)]">
-              {query.trim() ? `No members match "${query.trim()}".` : "No members found."}
+              {query.trim() ? `No students match "${query.trim()}".` : "No students found."}
             </li>
           ) : (
             options.map((opt, idx) => {

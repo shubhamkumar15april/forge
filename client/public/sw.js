@@ -2,10 +2,11 @@
  * Forge Minimal Standards-Based Service Worker (Part 1 A5.2, ADR-003).
  * - Static-shell-only caching (/offline, manifest, icons, /_next/static/*).
  * - NEVER caches /api/*, RSC payloads (?_rsc), or authenticated HTML routes.
+ * - Shows payment alerts and the nightly summary that the server sends (Web Push).
  * - Activates updates cleanly on next navigation without disrupting active forms.
  */
 
-const CACHE_NAME = "forge-static-shell-v5";
+const CACHE_NAME = "forge-static-shell-v6";
 const STATIC_ASSETS = [
   "/offline",
   "/manifest.webmanifest",
@@ -51,6 +52,40 @@ self.addEventListener("message", (event) => {
   if (event.data && event.data.type === "SKIP_WAITING") {
     self.skipWaiting();
   }
+});
+
+self.addEventListener("push", (event) => {
+  let note = {};
+  try {
+    note = event.data ? event.data.json() : {};
+  } catch {
+    // An alert without readable text still has to be shown.
+  }
+  event.waitUntil(
+    Promise.all([
+      self.registration.showNotification(note.title || "Forge", {
+        body: note.body || undefined,
+        tag: note.tag || undefined,
+        icon: "/icons/icon-192.png",
+        data: { href: note.href || "/notifications" },
+      }),
+      self.clients.matchAll({ type: "window", includeUncontrolled: true })
+        .then((windows) => windows.forEach((client) => client.postMessage({ type: "FORGE_NOTIFICATION" }))),
+    ])
+  );
+});
+
+self.addEventListener("notificationclick", (event) => {
+  event.notification.close();
+  // Only ever open a page of this site.
+  const wanted = new URL(event.notification.data?.href || "/notifications", self.location.origin);
+  const url = wanted.origin === self.location.origin ? wanted.href : new URL("/notifications", self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window" }).then((windows) => {
+      const open = windows.find((client) => "navigate" in client);
+      return open ? open.focus().then((client) => client.navigate(url)) : self.clients.openWindow(url);
+    })
+  );
 });
 
 self.addEventListener("fetch", (event) => {

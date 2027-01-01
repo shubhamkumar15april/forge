@@ -1,12 +1,20 @@
 "use client";
 
 import React, { use, useCallback, useEffect, useState } from "react";
-import { Check, Copy, ExternalLink, MapPin, Pencil, Video } from "lucide-react";
+import { Check, Copy, ExternalLink, MapPin, Video } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Avatar } from "@/components/ui/avatar";
+import { CapacityBar } from "@/components/ui/capacity-bar";
+import { EditableArea, EditModeSwitch, useEditMode } from "@/components/ui/edit-mode";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
+import { SkeletonLines } from "@/components/ui/skeleton";
+import { Toast } from "@/components/ui/toast";
 import { useDemoStore } from "@/demo/demo-store";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -21,6 +29,7 @@ import {
   requiresMeetingUrl,
   type ClassDeliveryMode,
 } from "@/lib/class-delivery";
+import { can } from "@/lib/access/permissions";
 
 interface ServerClassDetail {
   id: string;
@@ -63,13 +72,18 @@ function ClassDeliveryCard({
   }) => Promise<string | null> | string | null;
 }) {
   const normalizedMode = normalizeDeliveryMode(deliveryMode);
-  const [editing, setEditing] = useState(false);
   const [draftMode, setDraftMode] = useState<ClassDeliveryMode>(normalizedMode);
   const [draftUrl, setDraftUrl] = useState(meetingUrl ?? "");
   const [draftLocation, setDraftLocation] = useState(location ?? "");
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const editMode = useEditMode(false, () => {
+    setDraftMode(normalizeDeliveryMode(deliveryMode));
+    setDraftUrl(meetingUrl ?? "");
+    setDraftLocation(location ?? "");
+    setFormError(null);
+  });
 
   const handleCopy = async () => {
     if (!meetingUrl) return;
@@ -96,7 +110,7 @@ function ClassDeliveryCard({
       if (err) {
         setFormError(err);
       } else {
-        setEditing(false);
+        editMode.finish();
       }
     } finally {
       setSaving(false);
@@ -145,28 +159,12 @@ function ClassDeliveryCard({
             </>
           ) : null}
           {scheduled && onSave ? (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={() => {
-                if (!editing) {
-                  setDraftMode(normalizeDeliveryMode(deliveryMode));
-                  setDraftUrl(meetingUrl ?? "");
-                  setDraftLocation(location ?? "");
-                  setFormError(null);
-                }
-                setEditing((v) => !v);
-              }}
-            >
-              <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>{editing ? "Close" : "Edit format / link"}</span>
-            </Button>
+            <EditModeSwitch mode={editMode} label="Edit format / link" />
           ) : null}
         </div>
       </div>
 
-      {editing ? (
+      <EditableArea mode={editMode}>
         <form onSubmit={handleSubmit} className="mt-4 space-y-3 border-t border-[var(--color-border)] pt-4">
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -177,7 +175,7 @@ function ClassDeliveryCard({
                 id="edit-cls-delivery"
                 value={draftMode}
                 onChange={(e) => setDraftMode(e.target.value as ClassDeliveryMode)}
-                className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
+                className="field"
               >
                 {CLASS_DELIVERY_OPTIONS.map((opt) => (
                   <option key={opt.value} value={opt.value}>
@@ -196,7 +194,7 @@ function ClassDeliveryCard({
                   value={draftLocation}
                   onChange={(e) => setDraftLocation(e.target.value)}
                   placeholder="e.g. Studio A"
-                  className="min-h-10 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
+                  className="field"
                 />
               </div>
             ) : null}
@@ -206,7 +204,7 @@ function ClassDeliveryCard({
             <div>
               <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
                 <label htmlFor="edit-cls-meeting-url" className="block text-xs font-medium">
-                  Meeting link (required)
+                  Meeting link <RequiredMark />
                 </label>
                 <div className="flex items-center gap-3 text-xs">
                   {draftMode === "google_meet" || draftMode === "hybrid" ? (
@@ -216,7 +214,7 @@ function ClassDeliveryCard({
                       rel="noopener noreferrer"
                       className="text-[var(--color-accent-text)] hover:underline"
                     >
-                      Create Google Meet link ↗
+                      Create Google Meet link
                     </a>
                   ) : null}
                   {draftMode === "zoom" || draftMode === "hybrid" ? (
@@ -226,7 +224,7 @@ function ClassDeliveryCard({
                       rel="noopener noreferrer"
                       className="text-[var(--color-accent-text)] hover:underline"
                     >
-                      Schedule Zoom link ↗
+                      Schedule Zoom link
                     </a>
                   ) : null}
                 </div>
@@ -240,41 +238,39 @@ function ClassDeliveryCard({
                 placeholder={
                   draftMode === "zoom" ? "https://zoom.us/j/1234567890" : "https://meet.google.com/abc-defg-hij"
                 }
-                className="min-h-10 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
+                className="field"
               />
             </div>
           ) : null}
 
-          {formError ? (
-            <p role="alert" className="rounded bg-[var(--color-danger-bg)] p-2 text-xs text-[var(--color-danger-text)]">
-              {formError}
-            </p>
-          ) : null}
+          <Notice tone="error">{formError}</Notice>
 
-          <div className="flex gap-2">
-            <Button type="submit" size="sm" loading={saving}>
-              Save format & link
-            </Button>
-            <Button type="button" size="sm" variant="secondary" onClick={() => setEditing(false)}>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" size="sm" variant="secondary" onClick={() => editMode.request(false)}>
               Cancel
+            </Button>
+            <Button type="submit" size="sm" loading={saving}>
+              Save format &amp; link
             </Button>
           </div>
         </form>
-      ) : null}
+      </EditableArea>
     </Card>
   );
 }
 
 function ServerClassDetailView({ id }: { id: string }) {
-  const { user, authenticated, apiFetch } = useSession();
-  const isDesk = user?.role === "owner" || user?.role === "manager" || user?.role === "reception";
+  const { user, authenticated, branchTimeZone, apiFetch } = useSession();
+  const isDesk = can(user, "classes.manage");
   const [cls, setCls] = useState<ServerClassDetail | null>(null);
   const [etag, setEtag] = useState<string | null>(null);
   const [bookings, setBookings] = useState<ServerBookingRow[]>([]);
   const [selectedMemberId, setSelectedMemberId] = useState("");
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancelBookingTarget, setCancelBookingTarget] = useState<{ id: string; label: string } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -319,13 +315,9 @@ function ServerClassDetailView({ id }: { id: string }) {
       <div className="space-y-4">
         <PageHeader title="Class details" backHref="/classes" backLabel="Classes" />
         {loadError ? (
-          <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-            {loadError}
-          </p>
+          <Notice tone="error">{loadError}</Notice>
         ) : (
-          <Card>
-            <p className="text-sm text-[var(--color-text-secondary)]">Loading class details...</p>
-          </Card>
+          <SkeletonLines label="Loading class details" />
         )}
       </div>
     );
@@ -339,45 +331,46 @@ function ServerClassDetailView({ id }: { id: string }) {
 
   const handleBook = async () => {
     if (!selectedMemberId) return;
-    setFeedback(null);
+    setError(null);
     try {
       const { data } = await apiFetch<{ status: string; waitlistPosition: number | null }>("/api/v1/bookings", {
         method: "POST",
         idempotencyKey: crypto.randomUUID(),
         body: { classId: cls.id, memberId: selectedMemberId },
       });
-      setFeedback(`Booking status: ${data.status}${data.waitlistPosition ? ` (#${data.waitlistPosition})` : ""}`);
+      setToast(`Booking status: ${data.status}${data.waitlistPosition ? ` (#${data.waitlistPosition})` : ""}`);
       await refresh();
     } catch (err) {
-      setFeedback(err instanceof ApiProblemError ? err.message : "Booking failed.");
+      setError(err instanceof ApiProblemError ? err.message : "Booking failed.");
     }
   };
 
   const handleCancelBooking = async (bookingId: string) => {
-    setFeedback(null);
+    setError(null);
     try {
       const { data } = await apiFetch<{ promotedBookingId: string | null }>(`/api/v1/bookings/${bookingId}/cancel`, {
         method: "POST",
       });
-      setFeedback(
+      setToast(
         data.promotedBookingId
           ? `Booking cancelled; waitlisted booking ${data.promotedBookingId} promoted.`
           : "Booking cancelled; FIFO waitlist evaluated.",
       );
       await refresh();
     } catch (err) {
-      setFeedback(err instanceof ApiProblemError ? err.message : "Failed to cancel booking.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to cancel booking.");
     }
   };
 
   const handleCancelClass = async () => {
     setCancelConfirmOpen(false);
+    setError(null);
     try {
       await apiFetch(`/api/v1/classes/${cls.id}/cancel`, { method: "POST" });
-      setFeedback("Class and all linked bookings cancelled.");
+      setToast("Class and all linked bookings cancelled.");
       await refresh();
     } catch (err) {
-      setFeedback(err instanceof ApiProblemError ? err.message : "Failed to cancel class.");
+      setError(err instanceof ApiProblemError ? err.message : "Failed to cancel class.");
     }
   };
 
@@ -386,14 +379,14 @@ function ServerClassDetailView({ id }: { id: string }) {
     meetingUrl: string | null;
     location: string | null;
   }): Promise<string | null> => {
-    setFeedback(null);
+    setError(null);
     try {
       await apiFetch(`/api/v1/classes/${cls.id}`, {
         method: "PATCH",
         ifMatch: etag ?? cls.version ?? 1,
         body: next,
       });
-      setFeedback("Class format and meeting link updated.");
+      setToast("Class format and meeting link updated.");
       await refresh();
       return null;
     } catch (err) {
@@ -401,33 +394,48 @@ function ServerClassDetailView({ id }: { id: string }) {
     }
   };
 
+  const zone = branchTimeZone || "Asia/Kolkata";
+  const formattedStart = new Date(cls.startsAt).toLocaleString("en-IN", {
+    timeZone: zone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={cls.name}
-        subtitle={`${new Date(cls.startsAt).toLocaleString()} · Capacity ${booked.length}/${cls.capacity}`}
+        subtitle={`${formattedStart} · Capacity ${booked.length}/${cls.capacity}`}
         backHref="/classes"
         backLabel="Classes"
+        status={
+          <StatusBadge
+            tone={cls.status === "cancelled" ? "danger" : "scheduled"}
+            label={cls.status === "cancelled" ? "Cancelled" : "Scheduled"}
+          />
+        }
         actions={
-          <div className="flex items-center gap-2">
-            <StatusBadge
-              tone={cls.status === "cancelled" ? "danger" : "scheduled"}
-              label={cls.status === "cancelled" ? "Cancelled" : "Scheduled"}
-            />
-            {isDesk && cls.status === "scheduled" ? (
-              <Button type="button" variant="danger" onClick={() => setCancelConfirmOpen(true)}>
-                Cancel class
-              </Button>
-            ) : null}
-          </div>
+          isDesk && cls.status === "scheduled" ? (
+            <Button type="button" variant="danger" onClick={() => setCancelConfirmOpen(true)}>
+              Cancel class
+            </Button>
+          ) : undefined
         }
       />
 
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
+
+      <Card className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-secondary)]">
+          <span>Seat occupancy</span>
+          <span className="tabular-nums font-medium text-[var(--color-text-primary)]">{booked.length} / {cls.capacity}</span>
+        </div>
+        <CapacityBar booked={booked.length} capacity={cls.capacity} />
+      </Card>
 
       <ClassDeliveryCard
         deliveryMode={cls.deliveryMode ?? "in_person"}
@@ -439,14 +447,14 @@ function ServerClassDetailView({ id }: { id: string }) {
 
       {isDesk && cls.status === "scheduled" ? (
         <Card>
-          <CardTitle>Book member (staff only)</CardTitle>
+          <CardTitle>Book student (staff only)</CardTitle>
           <div className="mt-3 flex flex-wrap items-end gap-2">
             <MemberCombobox
               id="cls-book-member"
-              label="Member to book"
+              label="Student to book"
               value={selectedMemberId}
               onChange={(nextId) => setSelectedMemberId(nextId)}
-              placeholder="Search member by name, code, or phone…"
+              placeholder="Search student by name, code, or phone…"
               className="min-w-0 flex-1"
             />
             <Button type="button" onClick={() => void handleBook()}>
@@ -457,48 +465,65 @@ function ServerClassDetailView({ id }: { id: string }) {
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card>
+        <Card className="space-y-3">
           <CardTitle>Booked ({booked.length})</CardTitle>
-          <ul className="mt-3 space-y-2 text-sm">
-            {booked.map((b) => (
-              <li key={b.id} className="flex items-center justify-between border-b border-[var(--color-border)] pb-2">
-                <span>{b.memberName ?? b.memberId}</span>
-                {isDesk ? (
-                <button
-                  type="button"
-                  onClick={() => void handleCancelBooking(b.id)}
-                  className="text-xs font-medium text-[var(--color-danger-text)] hover:underline"
-                >
-                  Cancel
-                </button>
-                ) : null}
-              </li>
-            ))}
-          </ul>
+          {booked.length === 0 ? (
+            <EmptyState title="No seats booked yet" />
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {booked.map((b) => (
+                <li key={b.id} className="flex items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2 last:border-b-0">
+                  <span className="flex min-w-0 items-center gap-2">
+                    <Avatar name={b.memberName ?? b.memberId} />
+                    <span className="truncate">{b.memberName ?? b.memberId}</span>
+                  </span>
+                  {isDesk ? (
+                    <button
+                      type="button"
+                      aria-label={`Cancel booking for ${b.memberName ?? b.memberId}`}
+                      onClick={() => setCancelBookingTarget({ id: b.id, label: b.memberName ?? b.memberId })}
+                      className="text-xs font-medium text-[var(--color-danger-text)] hover:underline"
+                    >
+                      Remove
+                    </button>
+                  ) : null}
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
 
-        <Card>
+        <Card className="space-y-3">
           <CardTitle>FIFO Waitlist ({waitlisted.length})</CardTitle>
-          <ul className="mt-3 space-y-2 text-sm">
-            {waitlisted.map((b) => (
-              <li key={b.id} className="flex items-center justify-between border-b border-[var(--color-border)] pb-2">
-                <span>
-                  #{b.waitlistSeq} · {b.memberName ?? b.memberId}
-                </span>
-              </li>
-            ))}
-          </ul>
+          {waitlisted.length === 0 ? (
+            <EmptyState title="Waitlist is empty" />
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {waitlisted.map((b) => (
+                <li key={b.id} className="flex items-center gap-2 border-b border-[var(--color-border)] pb-2 last:border-b-0">
+                  <Avatar name={b.memberName ?? b.memberId} />
+                  <span className="truncate">
+                    #{b.waitlistSeq} · {b.memberName ?? b.memberId}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
 
-        <Card>
+        <Card className="space-y-3">
           <CardTitle>Skipped log ({skipped.length})</CardTitle>
-          <ul className="mt-3 space-y-2 text-xs">
-            {skipped.map((b) => (
-              <li key={b.id} className="rounded bg-[var(--color-bg-subtle)] p-2">
-                <strong>{b.memberName ?? b.memberId}</strong>: {b.skipReason}
-              </li>
-            ))}
-          </ul>
+          {skipped.length === 0 ? (
+            <EmptyState title="No skipped bookings" />
+          ) : (
+            <ul className="space-y-2 text-xs">
+              {skipped.map((b) => (
+                <li key={b.id} className="rounded-xl bg-[var(--color-bg-subtle)] p-2.5">
+                  <strong>{b.memberName ?? b.memberId}</strong>: {b.skipReason}
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       </div>
 
@@ -511,6 +536,22 @@ function ServerClassDetailView({ id }: { id: string }) {
         confirmLabel="Cancel class"
         onConfirm={() => void handleCancelClass()}
       />
+      <ConfirmDialog
+        open={Boolean(cancelBookingTarget)}
+        onOpenChange={(open) => {
+          if (!open) setCancelBookingTarget(null);
+        }}
+        title="Remove student from class?"
+        description={cancelBookingTarget ? `Remove ${cancelBookingTarget.label} from ${cls.name}?` : ""}
+        consequence="Their seat is freed and the next waitlisted student is promoted."
+        confirmLabel="Remove booking"
+        onConfirm={() => {
+          if (!cancelBookingTarget) return;
+          const bookingId = cancelBookingTarget.id;
+          setCancelBookingTarget(null);
+          void handleCancelBooking(bookingId);
+        }}
+      />
     </div>
   );
 }
@@ -520,8 +561,10 @@ function DemoClassDetailView({ id }: { id: string }) {
   const isDesk =
     state.activeRole === "owner" || state.activeRole === "manager" || state.activeRole === "reception";
   const [selectedMemberId, setSelectedMemberId] = useState("");
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancelBookingTarget, setCancelBookingTarget] = useState<{ id: string; label: string } | null>(null);
 
   const cls = state.classes.find((c) => c.id === id);
   if (!cls) {
@@ -538,33 +581,48 @@ function DemoClassDetailView({ id }: { id: string }) {
   const waitlisted = classBookings.filter((b) => b.status === "waitlisted").sort((a, b) => (a.waitlistSeq ?? 0) - (b.waitlistSeq ?? 0));
   const skipped = classBookings.filter((b) => b.status === "skipped");
 
+  const zone = state.branch.timeZone || "Asia/Kolkata";
+  const formattedStart = new Date(cls.startsAt).toLocaleString("en-IN", {
+    timeZone: zone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={cls.name}
-        subtitle={`Trainer: ${trainer?.name ?? "Unassigned"} · ${new Date(cls.startsAt).toLocaleString()} · Capacity ${booked.length}/${cls.capacity}`}
+        subtitle={`Instructor: ${trainer?.name ?? "Unassigned"} · ${formattedStart} · Capacity ${booked.length}/${cls.capacity}`}
         backHref="/classes"
         backLabel="Classes"
+        status={
+          <StatusBadge
+            tone={cls.status === "cancelled" ? "danger" : "scheduled"}
+            label={cls.status === "cancelled" ? "Cancelled" : "Scheduled"}
+          />
+        }
         actions={
-          <div className="flex items-center gap-2">
-            <StatusBadge
-              tone={cls.status === "cancelled" ? "danger" : "scheduled"}
-              label={cls.status === "cancelled" ? "Cancelled" : "Scheduled"}
-            />
-            {isDesk && cls.status === "scheduled" ? (
-              <Button type="button" variant="danger" onClick={() => setCancelConfirmOpen(true)}>
-                Cancel class
-              </Button>
-            ) : null}
-          </div>
+          isDesk && cls.status === "scheduled" ? (
+            <Button type="button" variant="danger" onClick={() => setCancelConfirmOpen(true)}>
+              Cancel class
+            </Button>
+          ) : undefined
         }
       />
 
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
+
+      <Card className="space-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--color-text-secondary)]">
+          <span>Seat occupancy</span>
+          <span className="tabular-nums font-medium text-[var(--color-text-primary)]">{booked.length} / {cls.capacity}</span>
+        </div>
+        <CapacityBar booked={booked.length} capacity={cls.capacity} />
+      </Card>
 
       <ClassDeliveryCard
         deliveryMode={cls.deliveryMode ?? "in_person"}
@@ -579,22 +637,22 @@ function DemoClassDetailView({ id }: { id: string }) {
             location: next.location,
           });
           if (!res.ok) return res.error ?? "Failed to update class format.";
-          setFeedback("Class format and meeting link updated.");
+          setToast("Class format and meeting link updated.");
           return null;
         } : undefined}
       />
 
       {isDesk && cls.status === "scheduled" ? (
         <Card>
-          <CardTitle>Book member (staff only)</CardTitle>
+          <CardTitle>Book student (staff only)</CardTitle>
           <div className="mt-3 flex flex-wrap gap-2">
             <select
-              aria-label="Member to book"
+              aria-label="Student to book"
               value={selectedMemberId}
               onChange={(e) => setSelectedMemberId(e.target.value)}
-              className="min-h-11 min-w-0 flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm text-[var(--color-text-primary)]"
+              className="field min-w-0 flex-1"
             >
-              <option value="">Select member...</option>
+              <option value="">Select student...</option>
               {state.members.filter((m) => m.status !== "anonymized").map((m) => (
                 <option key={m.id} value={m.id}>
                   {m.firstName} {m.lastName} ({m.memberCode})
@@ -606,11 +664,12 @@ function DemoClassDetailView({ id }: { id: string }) {
               onClick={() => {
                 if (!selectedMemberId) return;
                 const res = bookClass(cls.id, selectedMemberId);
-                setFeedback(
-                  res.ok && res.data
-                    ? `Booking status: ${res.data.status}${res.data.waitlistSeq ? ` (#${res.data.waitlistSeq})` : ""}`
-                    : res.error ?? "Booking failed.",
-                );
+                if (res.ok && res.data) {
+                  setError(null);
+                  setToast(`Booking status: ${res.data.status}${res.data.waitlistSeq ? ` (#${res.data.waitlistSeq})` : ""}`);
+                } else {
+                  setError(res.error ?? "Booking failed.");
+                }
               }}
             >
               Book seat
@@ -620,60 +679,76 @@ function DemoClassDetailView({ id }: { id: string }) {
       ) : null}
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card>
+        <Card className="space-y-3">
           <CardTitle>Booked ({booked.length})</CardTitle>
-          <ul className="mt-3 space-y-2 text-sm">
-            {booked.map((b) => {
-              const m = state.members.find((mem) => mem.id === b.memberId);
-              return (
-                <li key={b.id} className="flex items-center justify-between border-b border-[var(--color-border)] pb-2">
-                  <span>{m ? `${m.firstName} ${m.lastName}` : b.memberId}</span>
-                  {isDesk ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      cancelBooking(b.id);
-                      setFeedback("Booking cancelled; FIFO waitlist evaluated.");
-                    }}
-                    className="text-xs font-medium text-[var(--color-danger-text)] hover:underline"
-                  >
-                    Cancel
-                  </button>
-                  ) : null}
-                </li>
-              );
-            })}
-          </ul>
+          {booked.length === 0 ? (
+            <EmptyState title="No seats booked yet" />
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {booked.map((b) => {
+                const m = state.members.find((mem) => mem.id === b.memberId);
+                const label = m ? `${m.firstName} ${m.lastName}` : b.memberId;
+                return (
+                  <li key={b.id} className="flex items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2 last:border-b-0">
+                    <span className="flex min-w-0 items-center gap-2">
+                      <Avatar name={label} />
+                      <span className="truncate">{label}</span>
+                    </span>
+                    {isDesk ? (
+                      <button
+                        type="button"
+                        aria-label={`Cancel booking for ${label}`}
+                        onClick={() => setCancelBookingTarget({ id: b.id, label })}
+                        className="text-xs font-medium text-[var(--color-danger-text)] hover:underline"
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
 
-        <Card>
+        <Card className="space-y-3">
           <CardTitle>FIFO Waitlist ({waitlisted.length})</CardTitle>
-          <ul className="mt-3 space-y-2 text-sm">
-            {waitlisted.map((b) => {
-              const m = state.members.find((mem) => mem.id === b.memberId);
-              return (
-                <li key={b.id} className="flex items-center justify-between border-b border-[var(--color-border)] pb-2">
-                  <span>
-                    #{b.waitlistSeq} · {m ? `${m.firstName} ${m.lastName}` : b.memberId}
-                  </span>
-                </li>
-              );
-            })}
-          </ul>
+          {waitlisted.length === 0 ? (
+            <EmptyState title="Waitlist is empty" />
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {waitlisted.map((b) => {
+                const m = state.members.find((mem) => mem.id === b.memberId);
+                const label = m ? `${m.firstName} ${m.lastName}` : b.memberId;
+                return (
+                  <li key={b.id} className="flex items-center gap-2 border-b border-[var(--color-border)] pb-2 last:border-b-0">
+                    <Avatar name={label} />
+                    <span className="truncate">
+                      #{b.waitlistSeq} · {label}
+                    </span>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
 
-        <Card>
+        <Card className="space-y-3">
           <CardTitle>Skipped log ({skipped.length})</CardTitle>
-          <ul className="mt-3 space-y-2 text-xs">
-            {skipped.map((b) => {
-              const m = state.members.find((mem) => mem.id === b.memberId);
-              return (
-                <li key={b.id} className="rounded bg-[var(--color-bg-subtle)] p-2">
-                  <strong>{m ? `${m.firstName} ${m.lastName}` : b.memberId}</strong>: {b.skipReason}
-                </li>
-              );
-            })}
-          </ul>
+          {skipped.length === 0 ? (
+            <EmptyState title="No skipped bookings" />
+          ) : (
+            <ul className="space-y-2 text-xs">
+              {skipped.map((b) => {
+                const m = state.members.find((mem) => mem.id === b.memberId);
+                return (
+                  <li key={b.id} className="rounded-xl bg-[var(--color-bg-subtle)] p-2.5">
+                    <strong>{m ? `${m.firstName} ${m.lastName}` : b.memberId}</strong>: {b.skipReason}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
         </Card>
       </div>
 
@@ -687,7 +762,23 @@ function DemoClassDetailView({ id }: { id: string }) {
         onConfirm={() => {
           cancelClass(cls.id);
           setCancelConfirmOpen(false);
-          setFeedback("Class and all linked bookings cancelled.");
+          setToast("Class and all linked bookings cancelled.");
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(cancelBookingTarget)}
+        onOpenChange={(open) => {
+          if (!open) setCancelBookingTarget(null);
+        }}
+        title="Remove student from class?"
+        description={cancelBookingTarget ? `Remove ${cancelBookingTarget.label} from ${cls.name}?` : ""}
+        consequence="Their seat is freed and the next waitlisted student is promoted."
+        confirmLabel="Remove booking"
+        onConfirm={() => {
+          if (!cancelBookingTarget) return;
+          cancelBooking(cancelBookingTarget.id);
+          setCancelBookingTarget(null);
+          setToast("Booking cancelled; FIFO waitlist evaluated.");
         }}
       />
     </div>

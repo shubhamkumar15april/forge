@@ -5,10 +5,20 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { NoMatches } from "@/components/ui/empty-state";
+import { FilterBar, FilterSelect } from "@/components/ui/filter-bar";
+import { FormSheet } from "@/components/ui/form-sheet";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
+import { SkeletonCards } from "@/components/ui/skeleton";
+import { Toast } from "@/components/ui/toast";
+import { Plus } from "lucide-react";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
+import { can } from "@/lib/access/permissions";
 
 interface AnnouncementRow {
   id: string;
@@ -37,10 +47,13 @@ export default function AnnouncementsPage() {
   });
   const [expiresAt, setExpiresAt] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
-  const canManage = user?.role === "owner" || user?.role === "manager";
+  const canManage = can(user, "announcements.manage");
 
   const load = useCallback(async () => {
     if (demo || !authenticated) return;
@@ -62,6 +75,9 @@ export default function AnnouncementsPage() {
       })
       .catch((err) => {
         if (active) setError(err instanceof ApiProblemError ? err.message : "Failed to load announcements.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -71,8 +87,7 @@ export default function AnnouncementsPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submitting) return;
-    setError(null);
-    setFeedback(null);
+    setSheetError(null);
     setSubmitting(true);
     try {
       await apiFetch("/api/v1/announcements", {
@@ -88,21 +103,24 @@ export default function AnnouncementsPage() {
       setTitle("");
       setBody("");
       setExpiresAt("");
-      setFeedback("Announcement published.");
+      setSheetOpen(false);
+      setToast("Announcement published.");
       await load();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to create announcement.");
+      setSheetError(err instanceof ApiProblemError ? err.message : "Failed to create announcement.");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const filteredItems = useMemo(() => {
-    const filtered = audienceFilter === "all"
-      ? items
-      : items.filter((a) => a.audience === audienceFilter);
-    return filtered.slice(0, annView.pageSize);
-  }, [annView.pageSize, audienceFilter, items]);
+  const matchingItems = useMemo(
+    () => (audienceFilter === "all" ? items : items.filter((a) => a.audience === audienceFilter)),
+    [audienceFilter, items],
+  );
+  const filteredItems = useMemo(
+    () => matchingItems.slice(0, annView.pageSize),
+    [annView.pageSize, matchingItems],
+  );
 
   if (demo) {
     return (
@@ -116,118 +134,66 @@ export default function AnnouncementsPage() {
     );
   }
 
+  const filtersActive = audienceFilter !== "all";
+  const clearFilters = () => setAudienceFilterOverride("all");
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Announcements"
         subtitle="Audience-scoped notices and active schedule windows"
         actions={
+          canManage ? (
+            <Button type="button" onClick={() => { setSheetError(null); setSheetOpen(true); }}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Post announcement</span>
+            </Button>
+          ) : undefined
+        }
+      />
+
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
+
+      <FilterBar
+        active={filtersActive}
+        onClear={clearFilters}
+        view={
           <ViewCustomizer
             sectionKey="announcements"
             title="Announcements"
             filterOptions={[
               { value: "all", label: "All audiences" },
               { value: "all_staff", label: "All staff" },
-              { value: "trainers", label: "Trainers only" },
-              { value: "members", label: "Members" },
+              { value: "trainers", label: "Instructors only" },
+              { value: "members", label: "Students" },
             ]}
             onApplyFilter={setAudienceFilterOverride}
           />
         }
-      />
+      >
+        <FilterSelect
+          label="Audience"
+          value={audienceFilter}
+          onChange={setAudienceFilterOverride}
+         neutral="all">
+          <option value="all">All audiences</option>
+          <option value="all_staff">All staff</option>
+          <option value="trainers">Instructors only</option>
+          <option value="members">Students</option>
+        </FilterSelect>
+      </FilterBar>
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
-
-      {canManage ? (
+      {loading && items.length === 0 ? (
+        <SkeletonCards label="Loading announcements" cards={3} />
+      ) : filteredItems.length === 0 ? (
         <Card>
-          <CardTitle className="mb-3">Post announcement</CardTitle>
-          <form onSubmit={handleCreate} className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label htmlFor="ann-title" className="mb-1 block text-xs font-medium">
-                Title (required)
-              </label>
-              <input
-                id="ann-title"
-                required
-                value={title}
-                onChange={(e) => setTitle(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="ann-aud" className="mb-1 block text-xs font-medium">
-                Audience
-              </label>
-              <select
-                id="ann-aud"
-                value={audience}
-                onChange={(e) => setAudience(e.target.value as AnnouncementRow["audience"])}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              >
-                <option value="all_staff">All staff</option>
-                <option value="trainers">Trainers only</option>
-                <option value="members">Members</option>
-              </select>
-            </div>
-            <div className="sm:col-span-2">
-              <label htmlFor="ann-body" className="mb-1 block text-xs font-medium">
-                Message (required)
-              </label>
-              <textarea
-                id="ann-body"
-                rows={3}
-                required
-                value={body}
-                onChange={(e) => setBody(e.target.value)}
-                className="w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="ann-pub" className="mb-1 block text-xs font-medium">
-                Publish at
-              </label>
-              <input
-                id="ann-pub"
-                type="datetime-local"
-                required
-                value={publishAt}
-                onChange={(e) => setPublishAt(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="ann-exp" className="mb-1 block text-xs font-medium">
-                Expires at (optional)
-              </label>
-              <input
-                id="ann-exp"
-                type="datetime-local"
-                value={expiresAt}
-                onChange={(e) => setExpiresAt(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            <div className="sm:col-span-2">
-              <Button type="submit" disabled={submitting}>
-                {submitting ? "Publishing…" : "Publish announcement"}
-              </Button>
-            </div>
-          </form>
-        </Card>
-      ) : null}
-
-      {filteredItems.length === 0 ? (
-        <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No active announcements match this view.</p>
+          <NoMatches
+            what="announcements"
+            active={filtersActive}
+            onClear={clearFilters}
+            empty="No active announcements"
+          />
         </Card>
       ) : (
         <div className={annView.density === "compact" ? "space-y-2" : "space-y-3"}>
@@ -238,7 +204,7 @@ export default function AnnouncementsPage() {
                 <StatusBadge tone="scheduled" label={a.audience.replaceAll("_", " ")} />
               </div>
               <p className="text-sm text-[var(--color-text-primary)]">{a.body}</p>
-              <p className="text-xs text-[var(--color-text-secondary)]">
+              <p className="text-xs tabular-nums text-[var(--color-text-secondary)]">
                 Publish: {a.publishAt.slice(0, 16).replace("T", " ")}
                 {a.expiresAt ? ` · Expires: ${a.expiresAt.slice(0, 16).replace("T", " ")}` : ""}
               </p>
@@ -246,6 +212,102 @@ export default function AnnouncementsPage() {
           ))}
         </div>
       )}
+
+      <ListFooter
+        shown={filteredItems.length}
+        total={matchingItems.length}
+        hasMore={false}
+        onMore={() => {}}
+        label="Show more"
+      />
+
+      {canManage ? (
+        <FormSheet
+          open={sheetOpen}
+          onOpenChange={setSheetOpen}
+          title="Post announcement"
+          description="Draft stays saved if you close this panel."
+          error={sheetError}
+        >
+          <form onSubmit={handleCreate} className="space-y-3">
+            <div>
+              <label htmlFor="ann-title" className="mb-1 block text-xs font-medium">
+                Title <RequiredMark />
+              </label>
+              <input
+                id="ann-title"
+                required
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                className="field"
+              />
+            </div>
+            <div>
+              <label htmlFor="ann-aud" className="mb-1 block text-xs font-medium">
+                Audience
+              </label>
+              <select
+                id="ann-aud"
+                value={audience}
+                onChange={(e) => setAudience(e.target.value as AnnouncementRow["audience"])}
+                className="field"
+              >
+                <option value="all_staff">All staff</option>
+                <option value="trainers">Instructors only</option>
+                <option value="members">Students</option>
+              </select>
+            </div>
+            <div>
+              <label htmlFor="ann-body" className="mb-1 block text-xs font-medium">
+                Message <RequiredMark />
+              </label>
+              <textarea
+                id="ann-body"
+                rows={4}
+                required
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                className="field min-h-24"
+              />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label htmlFor="ann-pub" className="mb-1 block text-xs font-medium">
+                  Publish at <RequiredMark />
+                </label>
+                <input
+                  id="ann-pub"
+                  type="datetime-local"
+                  required
+                  value={publishAt}
+                  onChange={(e) => setPublishAt(e.target.value)}
+                  className="field"
+                />
+              </div>
+              <div>
+                <label htmlFor="ann-exp" className="mb-1 block text-xs font-medium">
+                  Expires at (optional)
+                </label>
+                <input
+                  id="ann-exp"
+                  type="datetime-local"
+                  value={expiresAt}
+                  onChange={(e) => setExpiresAt(e.target.value)}
+                  className="field"
+                />
+              </div>
+            </div>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setSheetOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={submitting}>
+                Publish announcement
+              </Button>
+            </div>
+          </form>
+        </FormSheet>
+      ) : null}
     </div>
   );
 }

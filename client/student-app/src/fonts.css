@@ -1,0 +1,7 @@
+/* Latin letters and currency signs only (woff2), so the app stays small to download. Other scripts use the phone's own fonts. */
+@font-face { font-family: Figtree; font-weight: 300 900; font-display: swap; src: url("@fontsource-variable/figtree/files/figtree-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: Figtree; font-weight: 300 900; font-display: swap; src: url("@fontsource-variable/figtree/files/figtree-latin-ext-wght-normal.woff2") format("woff2"); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20AB, U+20AD-20C0; }
+@font-face { font-family: Outfit; font-weight: 100 900; font-display: swap; src: url("@fontsource-variable/outfit/files/outfit-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }
+/* Headings, when the academy chooses them. Letters outside this range, and the rupee sign, come from Figtree. */
+@font-face { font-family: Unbounded; font-weight: 200 900; font-display: swap; src: url("@fontsource-variable/unbounded/files/unbounded-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }
+@font-face { font-family: Gabarito; font-weight: 400 900; font-display: swap; src: url("@fontsource-variable/gabarito/files/gabarito-latin-wght-normal.woff2") format("woff2"); unicode-range: U+0000-00FF, U+2000-206F, U+20AC, U+2122; }

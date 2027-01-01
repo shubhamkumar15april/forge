@@ -12,7 +12,7 @@ export const CLASS_DELIVERY_OPTIONS: readonly {
     value: "in_person",
     label: "In-person",
     shortLabel: "In-person",
-    hint: "Studio or gym floor session",
+    hint: "In-studio session",
   },
   {
     value: "google_meet",

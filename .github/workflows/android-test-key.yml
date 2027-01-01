@@ -1,0 +1,21 @@
+name: Keep Android test key
+
+# GitHub deletes a cache nobody has used for 7 days. Losing the test key would mean
+# uninstalling the student app before the next test APK installs (see android-app.yml).
+on:
+  schedule:
+    - cron: "20 3 */3 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  keep:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/cache/restore@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: student-app-test-key-v1

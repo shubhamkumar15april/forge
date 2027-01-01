@@ -1,14 +1,14 @@
 {
   "name": "Forge — Business, in Motion",
   "short_name": "Forge",
-  "description": "Operational gym and fitness-centre management platform",
+  "description": "Dance academy management platform",
   "start_url": "/overview",
   "scope": "/",
   "display": "standalone",
   "orientation": "any",
   "background_color": "#111116",
   "theme_color": "#16161C",
-  "categories": ["business", "productivity", "fitness"],
+  "categories": ["business", "productivity", "education"],
   "icons": [
     {
       "src": "/icons/icon-192.png",
@@ -41,8 +41,8 @@
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },
     {
-      "name": "Members",
-      "short_name": "Members",
+      "name": "Students",
+      "short_name": "Students",
       "url": "/members",
       "icons": [{ "src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png" }]
     },

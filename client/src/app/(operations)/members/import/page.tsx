@@ -6,8 +6,12 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { FlowStepper } from "@/components/ui/flow-stepper";
+import { Notice } from "@/components/ui/notice";
+import { TableRegion } from "@/components/ui/table-region";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
+import { can } from "@/lib/access/permissions";
 
 interface ImportErrorRow {
   rowNumber: number;
@@ -107,9 +111,9 @@ export default function MemberCsvImportPage() {
   if (demo) {
     return (
       <Card>
-        <CardTitle>Member CSV Import (Demo)</CardTitle>
+        <CardTitle>Student CSV Import (Demo)</CardTitle>
         <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-          Two-stage CSV import preview and Owner-confirmed apply runs in server mode.
+          Two-stage CSV import preview and Super admin-confirmed apply runs in server mode.
         </p>
       </Card>
     );
@@ -118,28 +122,36 @@ export default function MemberCsvImportPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Member CSV Import"
-        subtitle="Preview rows with zero writes before Owner confirmation"
+        title="Student CSV Import"
+        subtitle="Preview rows with zero writes before Super admin confirmation"
         actions={
           <Button asChild variant="secondary">
-            <Link href="/members">Back to members</Link>
+            <Link href="/members">Back to students</Link>
           </Button>
         }
       />
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
+      <FlowStepper
+        label="CSV import progress"
+        current={applied ? "done" : preview ? "review" : "upload"}
+        steps={[
+          { id: "upload", label: "Upload & validate" },
+          { id: "review", label: "Review summary" },
+          { id: "done", label: "Import complete" },
+        ]}
+      />
+
+      <Notice tone="error">{error}</Notice>
 
       {applied ? (
-        <div role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-4 text-sm text-[var(--color-success-text)]">
-          <p className="font-semibold">
+        <Notice tone="success">
+          <span className="font-semibold">
             Import completed: {applied.createdCount} created, {applied.skippedCount} skipped.
-          </p>
-          {applied.duplicateFile ? <p className="mt-1 text-xs">Identical CSV file was already applied; zero duplicates added.</p> : null}
-        </div>
+          </span>
+          {applied.duplicateFile ? (
+            <span className="mt-1 block text-xs">Identical CSV file was already applied; zero duplicates added.</span>
+          ) : null}
+        </Notice>
       ) : null}
 
       <Card>
@@ -154,7 +166,7 @@ export default function MemberCsvImportPage() {
               type="file"
               accept=".csv,text/csv"
               onChange={(e) => void handleFileChange(e)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+              className="field py-2"
             />
           </div>
           <div>
@@ -167,7 +179,7 @@ export default function MemberCsvImportPage() {
               value={csvText}
               onChange={(e) => setCsvText(e.target.value)}
               placeholder={"first_name,last_name,phone,email,legacy_reference\nAsha,Rao,9876500001,asha@example.com,LEG-01"}
-              className="w-full rounded-md border border-[var(--color-border)] px-3 py-2 font-mono text-xs"
+              className="field font-mono text-xs"
             />
           </div>
           <Button type="submit" disabled={submitting || !online}>
@@ -185,36 +197,36 @@ export default function MemberCsvImportPage() {
                 Total rows: {preview.totalRows} · Valid: {preview.validRowCount} · Errors: {preview.errorCount}
               </p>
             </div>
-            {user?.role === "owner" ? (
+            {can(user, "students.import_apply") ? (
               <Button type="button" disabled={preview.validRowCount === 0 || submitting} onClick={() => setApplyOpen(true)}>
                 Apply {preview.validRowCount} valid rows
               </Button>
             ) : (
-              <p className="text-xs font-medium text-[var(--color-warning-text)]">Owner confirmation required to apply import.</p>
+              <p className="text-xs font-medium text-[var(--color-warning-text)]">Super admin confirmation required to apply import.</p>
             )}
           </div>
 
           {preview.errors.length > 0 ? (
-            <div tabIndex={0} role="region" aria-label="CSV validation errors table" className="overflow-x-auto">
-              <table className="w-full text-left text-xs sm:text-sm">
+            <TableRegion label="CSV validation errors table">
+              <table className="data-table w-full text-left text-xs sm:text-sm">
                 <thead>
-                  <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                    <th className="py-2 pr-3">Row</th>
-                    <th className="py-2">Validation error</th>
+                  <tr>
+                    <th>Row</th>
+                    <th>Validation error</th>
                   </tr>
                 </thead>
                 <tbody>
                   {preview.errors.map((err, idx) => (
-                    <tr key={`${err.rowNumber}-${idx}`} className="border-b border-[var(--color-border)]">
-                      <td className="py-2 pr-3 font-mono">{err.rowNumber}</td>
-                      <td className="py-2 text-[var(--color-danger-text)]">{err.message}</td>
+                    <tr key={`${err.rowNumber}-${idx}`}>
+                      <td className="font-mono tabular-nums">{err.rowNumber}</td>
+                      <td className="text-[var(--color-danger-text)]">{err.message}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableRegion>
           ) : (
-            <p className="text-sm text-[var(--color-success-text)]">All rows validated cleanly with zero errors.</p>
+            <Notice tone="success">All rows validated cleanly with zero errors.</Notice>
           )}
         </Card>
       ) : null}
@@ -222,8 +234,8 @@ export default function MemberCsvImportPage() {
       <ConfirmDialog
         open={applyOpen}
         onOpenChange={setApplyOpen}
-        title="Confirm member CSV import"
-        description="This will create new active member records for all valid rows not already present by phone or legacy reference."
+        title="Confirm student CSV import"
+        description="This will create new active student records for all valid rows not already present by phone or legacy reference."
         consequence={`Exact import count: ${preview?.validRowCount ?? 0} valid rows (${preview?.errorCount ?? 0} invalid rows excluded).`}
         confirmLabel={`Confirm import (${preview?.validRowCount ?? 0} rows)`}
         destructive={false}

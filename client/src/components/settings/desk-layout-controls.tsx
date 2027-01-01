@@ -14,6 +14,7 @@ import {
   type DashboardSectionId,
   type RolePresetId,
 } from "@/lib/customization/preferences";
+import { canOpenPage } from "@/lib/access/permissions";
 
 interface DeskLayoutControlsProps {
   showPresets?: boolean;
@@ -29,18 +30,14 @@ export function DeskLayoutControls({
   const demo = isDemoMode();
   const { state: demoState } = useDemoStore();
   const { user } = useSession();
-  const role = demo ? demoState.activeRole : (user?.role ?? null);
-  const isOwnerOrManager = role === "owner" || role === "manager";
+  const me = demo ? { role: demoState.activeRole } : user;
   const { prefs, updatePrefs, applyRolePreset } = useCustomization();
 
   const roleAllowedQuickActions = ALL_QUICK_ACTIONS.filter((a) => {
     if (demo && (a.href === "/members/import" || a.href === "/leads" || a.href === "/accounts" || a.href === "/reports")) {
       return false;
     }
-    if (!isOwnerOrManager && (a.href === "/accounts" || a.href === "/reports" || a.href === "/members/import")) {
-      return false;
-    }
-    return true;
+    return canOpenPage(me, a.href);
   });
 
   const moveSection = (sectionId: DashboardSectionId, dir: -1 | 1) => {
@@ -79,7 +76,7 @@ export function DeskLayoutControls({
                   className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 px-3 py-2 text-left transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-soft)]/50"
                 >
                   <p className="text-xs font-semibold text-[var(--color-text-primary)]">{spec.label}</p>
-                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-secondary)]">
+                  <p className="mt-0.5 text-xs leading-snug text-[var(--color-text-secondary)]">
                     {spec.description}
                   </p>
                 </button>
@@ -122,7 +119,7 @@ export function DeskLayoutControls({
                   />
                   <div className="min-w-0">
                     <p className="font-semibold text-[var(--color-text-primary)]">{meta.label}</p>
-                    <p className="text-[11px] leading-snug text-[var(--color-text-secondary)]">
+                    <p className="text-xs leading-snug text-[var(--color-text-secondary)]">
                       {meta.description}
                     </p>
                   </div>

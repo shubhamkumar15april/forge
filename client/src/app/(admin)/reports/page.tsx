@@ -4,6 +4,12 @@ import React, { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines } from "@/components/ui/skeleton";
+import { SummaryCard } from "@/components/ui/summary-card";
+import { TableRegion } from "@/components/ui/table-region";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
@@ -21,7 +27,7 @@ function humanizeReportKey(key: string): string {
 const REPORT_OPTIONS = [
   { id: "cash_summary", label: "Payments & Refunds (Cash Summary)" },
   { id: "outstanding_balances", label: "Invoices & Outstanding Balances" },
-  { id: "membership_status", label: "Membership Status" },
+  { id: "membership_status", label: "Enrolment Status" },
   { id: "renewals", label: "Renewals Due" },
   { id: "attendance", label: "Attendance" },
   { id: "class_bookings", label: "Class Bookings" },
@@ -146,11 +152,7 @@ export default function ReportsPage() {
         }
       />
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
 
       <Card>
         <div className="grid gap-3 sm:grid-cols-4">
@@ -162,7 +164,7 @@ export default function ReportsPage() {
               id="rpt-name"
               value={reportName}
               onChange={(e) => setReportOverride(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+              className="field"
             >
               {REPORT_OPTIONS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -181,7 +183,7 @@ export default function ReportsPage() {
               disabled={isSnapshotReport}
               value={fromDay}
               onChange={(e) => setFromDay(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+              className="field disabled:cursor-not-allowed disabled:opacity-60"
             />
           </div>
           <div>
@@ -194,11 +196,11 @@ export default function ReportsPage() {
               disabled={isSnapshotReport}
               value={toDay}
               onChange={(e) => setToDay(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60"
+              className="field disabled:cursor-not-allowed disabled:opacity-60"
             />
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="no-print mt-4 flex flex-wrap gap-2">
           <Button type="button" loading={loadingReport} onClick={() => void runReport()}>
             Refresh report
           </Button>
@@ -211,11 +213,9 @@ export default function ReportsPage() {
       </Card>
 
       {!result && !error ? (
-        <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">Generating report...</p>
-        </Card>
+        <SkeletonLines label="Generating report" lines={6} />
       ) : result ? (
-        <Card className="space-y-4">
+        <Card className="print-document space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>{REPORT_OPTIONS.find((x) => x.id === reportName)?.label ?? reportName}</CardTitle>
             {rows && rows.length > rptView.pageSize ? (
@@ -225,65 +225,68 @@ export default function ReportsPage() {
             ) : null}
           </div>
           {summaryEntries.length > 0 ? (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="stat-strip grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
               {summaryEntries.map(([key, val]) => {
                 const displayVal =
                   key.endsWith("Minor") && typeof val === "number"
                     ? formatMoneyMinor(val, reportCurrency)
                     : String(val ?? "—");
                 return (
-                  <div
-                    key={key}
-                    className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3"
-                  >
-                    <p className="text-xs font-medium text-[var(--color-text-secondary)]">{humanizeReportKey(key)}</p>
-                    <p className="font-display tabular-nums mt-1 text-base font-bold text-[var(--color-text-primary)]">
-                      {displayVal}
-                    </p>
-                  </div>
+                  <SummaryCard key={key} label={humanizeReportKey(key)} value={displayVal} />
                 );
               })}
             </div>
           ) : null}
           {displayedRows ? (
             displayedRows.length === 0 ? (
-              <p className="text-sm text-[var(--color-text-secondary)]">No rows matched the selected period.</p>
+              <EmptyState title="No rows matched" description="No rows matched the selected period." />
             ) : (
-              <div tabIndex={0} role="region" aria-label="Report data table" className="overflow-x-auto">
-                <table className="w-full text-left text-xs sm:text-sm">
-                  <thead>
-                    <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                      {columns.map((c) => (
-                        <th key={c} className="py-2 pr-3 font-medium">
-                          {humanizeReportKey(c)}
-                        </th>
-                      ))}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {displayedRows.map((row, i) => (
-                      <tr key={i} className="border-b border-[var(--color-border)]">
-                        {columns.map((c) => {
-                          const rawVal = row[c];
-                          const rowCurrency = typeof row.currency === "string" ? row.currency : reportCurrency;
-                          const formatted =
-                            c.endsWith("Minor") && typeof rawVal === "number"
-                              ? formatMoneyMinor(rawVal, rowCurrency)
-                              : String(rawVal ?? "—");
-                          return (
-                            <td key={c} className={`tabular-nums ${cellPad} pr-3 text-xs`}>
-                              {formatted}
-                            </td>
-                          );
-                        })}
+              <>
+                <TableRegion label="Report data table">
+                  <table className="data-table w-full text-left text-xs sm:text-sm">
+                    <thead>
+                      <tr>
+                        {columns.map((c) => (
+                          <th key={c}>{humanizeReportKey(c)}</th>
+                        ))}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    </thead>
+                    <tbody>
+                      {displayedRows.map((row, i) => (
+                        <tr key={i} className="stack-row">
+                          {columns.map((c, colIdx) => {
+                            const rawVal = row[c];
+                            const rowCurrency = typeof row.currency === "string" ? row.currency : reportCurrency;
+                            const formatted =
+                              c.endsWith("Minor") && typeof rawVal === "number"
+                                ? formatMoneyMinor(rawVal, rowCurrency)
+                                : String(rawVal ?? "—");
+                            return (
+                              <td
+                                key={c}
+                                data-label={colIdx === 0 ? undefined : humanizeReportKey(c)}
+                                className={colIdx === 0 ? `cell-primary tabular-nums ${cellPad} text-xs` : `tabular-nums ${cellPad} text-xs`}
+                              >
+                                {formatted}
+                              </td>
+                            );
+                          })}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </TableRegion>
+                <ListFooter
+                  shown={displayedRows.length}
+                  total={rows?.length ?? displayedRows.length}
+                  hasMore={false}
+                  onMore={() => {}}
+                  label="Show more"
+                />
+              </>
             )
           ) : (
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="stat-strip grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
               {Object.entries(result)
                 .filter(([k]) => k !== "rows" && k !== "currency")
                 .map(([key, val]) => {
@@ -297,17 +300,7 @@ export default function ReportsPage() {
                             .join(" · ")
                         : String(val ?? "—");
                   return (
-                    <div
-                      key={key}
-                      className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4"
-                    >
-                      <p className="text-xs font-medium text-[var(--color-text-secondary)]">
-                        {humanizeReportKey(key)}
-                      </p>
-                      <p className="font-display tabular-nums mt-1.5 text-lg font-bold text-[var(--color-text-primary)]">
-                        {displayVal}
-                      </p>
-                    </div>
+                    <SummaryCard key={key} label={humanizeReportKey(key)} value={displayVal} />
                   );
                 })}
             </div>

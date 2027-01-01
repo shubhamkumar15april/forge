@@ -1,13 +1,29 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   "name": "forge",
-  "main": ".open-next/worker.js",
+  "main": "worker/entry.mjs",
   "compatibility_date": "2026-12-07",
   "compatibility_flags": ["nodejs_compat"],
   "keep_vars": true,
+  "placement": {
+    "region": "aws:ap-northeast-1"
+  },
   "assets": {
     "directory": ".open-next/assets",
     "binding": "ASSETS"
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "CHAT", "class_name": "ChatRoom" },
+      { "name": "MEETINGS", "class_name": "MeetingRoom" }
+    ]
+  },
+  "migrations": [
+    { "tag": "chat-v1", "new_sqlite_classes": ["ChatRoom"] },
+    { "tag": "meetings-v1", "new_sqlite_classes": ["MeetingRoom"] }
+  ],
+  "triggers": {
+    "crons": ["*/2 * * * *"]
   },
   "observability": {
     "enabled": true

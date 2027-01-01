@@ -5,10 +5,18 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { MoneyInput } from "@/components/ui/money-input";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
+import { SkeletonLines } from "@/components/ui/skeleton";
+import { SummaryCard } from "@/components/ui/summary-card";
+import { Toast } from "@/components/ui/toast";
 import { useDemoStore } from "@/demo/demo-store";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { can } from "@/lib/access/permissions";
+import { paymentMethodLabel } from "@/lib/payments";
 
 interface ServerPaymentDetail {
   id: string;
@@ -20,7 +28,40 @@ interface ServerPaymentDetail {
   currency: string;
   method: string;
   disclaimer: string;
+  receivedAt: string;
+  externalReference: string | null;
+  receivedByName: string | null;
+  note: string | null;
+  gatewayMethod: string | null;
+  gatewayFeeMinor: number | null;
   allocations: { id: string; invoiceId: string; amountMinor: number }[];
+}
+
+/** Who took the money, how it was paid and what was noted. */
+function PaymentFacts({ pay }: {
+  pay: { receivedAt: string; method: string; gatewayMethod?: string | null; gatewayFeeMinor?: number | null; receivedByName?: string | null; externalReference: string | null; note?: string | null; currency: string };
+}) {
+  const rows: [string, string | null][] = [
+    ["Received", new Date(pay.receivedAt).toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" })],
+    ["Paid by", paymentMethodLabel(pay.method, pay.gatewayMethod)],
+    ["Taken by", pay.receivedByName ?? (pay.method === "razorpay" ? "Razorpay, automatically" : "Not recorded")],
+    ["Reference", pay.externalReference],
+    ["Gateway fee", pay.gatewayFeeMinor ? formatMoneyMinor(pay.gatewayFeeMinor, pay.currency) : null],
+    ["Note", pay.note ?? null],
+  ];
+  return (
+    <>
+      <CardTitle>Payment details</CardTitle>
+      <dl className="mt-3 space-y-2 text-sm">
+        {rows.filter((row) => row[1]).map(([label, value]) => (
+          <div key={label} className="flex justify-between gap-4">
+            <dt className="shrink-0">{label}</dt>
+            <dd className="min-w-0 text-right break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </>
+  );
 }
 
 function ServerPaymentDetailView({ id }: { id: string }) {
@@ -30,7 +71,8 @@ function ServerPaymentDetailView({ id }: { id: string }) {
   const [refundRupees, setRefundRupees] = useState("500");
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -64,13 +106,9 @@ function ServerPaymentDetailView({ id }: { id: string }) {
       <div className="space-y-4">
         <PageHeader title="Payment" backHref="/billing" backLabel="Billing" />
         {loadError ? (
-          <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-            {loadError}
-          </p>
+          <Notice tone="error">{loadError}</Notice>
         ) : (
-          <Card>
-            <p className="text-sm text-[var(--color-text-secondary)]">Loading payment...</p>
-          </Card>
+          <SkeletonLines label="Loading payment" />
         )}
       </div>
     );
@@ -100,64 +138,47 @@ function ServerPaymentDetailView({ id }: { id: string }) {
         backLabel="Billing"
       />
 
-      {feedback ? (
-        <p role="status" className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
+
+      <div className="stat-strip grid-cols-2 lg:grid-cols-4">
+        <SummaryCard label="Original amount" value={formatMoneyMinor(pay.amountMinor, pay.currency)} />
+        <SummaryCard label="Net allocated" value={formatMoneyMinor(pay.netAllocatedMinor, pay.currency)} />
+        <SummaryCard label="Refunded" value={formatMoneyMinor(pay.refundedMinor, pay.currency)} tone={pay.refundedMinor > 0 ? "danger" : "neutral"} />
+        <SummaryCard label="Unallocated credit" value={formatMoneyMinor(pay.unallocatedMinor, pay.currency)} tone={pay.unallocatedMinor > 0 ? "success" : "neutral"} />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardTitle>Ledger summary (append-only)</CardTitle>
-          <dl className="mt-3 space-y-2 text-sm">
-            <div className="flex justify-between">
-              <dt>Original amount</dt>
-              <dd className="tabular-nums font-semibold">{formatMoneyMinor(pay.amountMinor, pay.currency)}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt>Net allocated</dt>
-              <dd className="tabular-nums">{formatMoneyMinor(pay.netAllocatedMinor, pay.currency)}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt>Refunded</dt>
-              <dd className="tabular-nums text-[var(--color-danger-text)]">{formatMoneyMinor(pay.refundedMinor, pay.currency)}</dd>
-            </div>
-            <div className="flex justify-between border-t border-[var(--color-border)] pt-2">
-              <dt>Unallocated credit</dt>
-              <dd className="tabular-nums font-bold text-[var(--color-success-text)]">{formatMoneyMinor(pay.unallocatedMinor, pay.currency)}</dd>
-            </div>
-          </dl>
+          <PaymentFacts pay={pay} />
         </Card>
 
         <Card>
-          <CardTitle>Owner refund</CardTitle>
-          {user?.role !== "owner" ? (
-            <p className="mt-2 text-sm text-[var(--color-danger-text)]">Only Owner accounts can create refunds.</p>
+          <CardTitle>Super admin refund</CardTitle>
+          {!can(user, "billing.refund") ? (
+            <p className="mt-2 text-sm text-[var(--color-danger-text)]">Only Super admin accounts can create refunds.</p>
           ) : (
             <div className="mt-3 space-y-3">
               <div>
                 <label htmlFor="ref-amt" className="mb-1 block text-xs font-medium">
-                  Refund amount ({pay.currency})
+                  Refund amount ({pay.currency}) <RequiredMark />
                 </label>
-                <input
+                <MoneyInput
                   id="ref-amt"
-                  type="number"
-                  min="1"
-                  step="0.01"
+                  symbol={pay.currency === "INR" ? "₹" : ""}
                   value={refundRupees}
-                  onChange={(e) => setRefundRupees(e.target.value)}
-                  className="min-h-11 w-full rounded border border-[var(--color-border)] px-3 text-sm"
+                  onValueChange={setRefundRupees}
                 />
               </div>
               <div>
                 <label htmlFor="ref-reason" className="mb-1 block text-xs font-medium">
-                  Reason (required)
+                  Reason <RequiredMark />
                 </label>
                 <input
                   id="ref-reason"
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="min-h-11 w-full rounded border border-[var(--color-border)] px-3 text-sm"
+                  className="field"
                 />
               </div>
               <Button
@@ -165,14 +186,14 @@ function ServerPaymentDetailView({ id }: { id: string }) {
                 variant="danger"
                 onClick={() => {
                   if (refundMinor <= 0) {
-                    setFeedback("Enter a positive refund amount.");
+                    setError("Enter a positive refund amount.");
                     return;
                   }
                   if (!reason.trim()) {
-                    setFeedback("Enter a refund reason before confirming.");
+                    setError("Enter a refund reason before confirming.");
                     return;
                   }
-                  setFeedback(null);
+                  setError(null);
                   setConfirmOpen(true);
                 }}
               >
@@ -186,7 +207,7 @@ function ServerPaymentDetailView({ id }: { id: string }) {
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Confirm Owner refund"
+        title="Confirm Super admin refund"
         description={`Refund ${formatMoneyMinor(refundMinor, pay.currency)} on payment ${pay.id}?`}
         consequence={`Consumes ${formatMoneyMinor(Math.min(refundMinor, pay.unallocatedMinor), pay.currency)} unallocated credit and de-allocates ${formatMoneyMinor(excessOverUnalloc, pay.currency)} from linked invoice(s).`}
         confirmLabel={`Refund ${formatMoneyMinor(refundMinor, pay.currency)}`}
@@ -202,11 +223,12 @@ function ServerPaymentDetailView({ id }: { id: string }) {
               },
             });
             setConfirmOpen(false);
-            setFeedback("Refund and negative allocation rows recorded.");
+            setError(null);
+            setToast("Refund and negative allocation rows recorded.");
             await refresh();
           } catch (err) {
             setConfirmOpen(false);
-            setFeedback(err instanceof ApiProblemError ? err.message : "Refund rejected.");
+            setError(err instanceof ApiProblemError ? err.message : "Refund rejected.");
           }
         }}
       />
@@ -222,7 +244,8 @@ function DemoPaymentDetailView({ id }: { id: string }) {
   const [refundRupees, setRefundRupees] = useState("500");
   const [reason, setReason] = useState("");
   const [confirmOpen, setConfirmOpen] = useState(false);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   if (!pay) {
     return <PageHeader title="Payment not found" backHref="/billing" backLabel="Billing" />;
@@ -259,64 +282,47 @@ function DemoPaymentDetailView({ id }: { id: string }) {
         backLabel="Billing"
       />
 
-      {feedback ? (
-        <p role="status" className="rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
+
+      <div className="stat-strip grid-cols-2 lg:grid-cols-4">
+        <SummaryCard label="Original amount" value={formatMoneyMinor(pay.amountMinor, pay.currency)} />
+        <SummaryCard label="Net allocated" value={formatMoneyMinor(netAlloc, pay.currency)} />
+        <SummaryCard label="Refunded" value={formatMoneyMinor(refunded, pay.currency)} tone={refunded > 0 ? "danger" : "neutral"} />
+        <SummaryCard label="Unallocated credit" value={formatMoneyMinor(unalloc, pay.currency)} tone={unalloc > 0 ? "success" : "neutral"} />
+      </div>
 
       <div className="grid gap-6 lg:grid-cols-2">
         <Card>
-          <CardTitle>Ledger summary (append-only)</CardTitle>
-          <dl className="mt-3 space-y-2 text-sm">
-            <div className="flex justify-between">
-              <dt>Original amount</dt>
-              <dd className="tabular-nums font-semibold">{formatMoneyMinor(pay.amountMinor, pay.currency)}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt>Net allocated</dt>
-              <dd className="tabular-nums">{formatMoneyMinor(netAlloc, pay.currency)}</dd>
-            </div>
-            <div className="flex justify-between">
-              <dt>Refunded</dt>
-              <dd className="tabular-nums text-[var(--color-danger-text)]">{formatMoneyMinor(refunded, pay.currency)}</dd>
-            </div>
-            <div className="flex justify-between border-t border-[var(--color-border)] pt-2">
-              <dt>Unallocated credit</dt>
-              <dd className="tabular-nums font-bold text-[var(--color-success-text)]">{formatMoneyMinor(unalloc, pay.currency)}</dd>
-            </div>
-          </dl>
+          <PaymentFacts pay={pay} />
         </Card>
 
         <Card>
-          <CardTitle>Owner refund</CardTitle>
+          <CardTitle>Super admin refund</CardTitle>
           {state.activeRole !== "owner" ? (
-            <p className="mt-2 text-sm text-[var(--color-danger-text)]">Only Owner accounts can create refunds.</p>
+            <p className="mt-2 text-sm text-[var(--color-danger-text)]">Only Super admin accounts can create refunds.</p>
           ) : (
             <div className="mt-3 space-y-3">
               <div>
                 <label htmlFor="ref-amt" className="mb-1 block text-xs font-medium">
-                  Refund amount ({pay.currency})
+                  Refund amount ({pay.currency}) <RequiredMark />
                 </label>
-                <input
+                <MoneyInput
                   id="ref-amt"
-                  type="number"
-                  min="1"
-                  step="0.01"
+                  symbol={pay.currency === "INR" ? "₹" : ""}
                   value={refundRupees}
-                  onChange={(e) => setRefundRupees(e.target.value)}
-                  className="min-h-11 w-full rounded border border-[var(--color-border)] px-3 text-sm"
+                  onValueChange={setRefundRupees}
                 />
               </div>
               <div>
                 <label htmlFor="ref-reason" className="mb-1 block text-xs font-medium">
-                  Reason (required)
+                  Reason <RequiredMark />
                 </label>
                 <input
                   id="ref-reason"
                   value={reason}
                   onChange={(e) => setReason(e.target.value)}
-                  className="min-h-11 w-full rounded border border-[var(--color-border)] px-3 text-sm"
+                  className="field"
                 />
               </div>
               <Button
@@ -324,14 +330,14 @@ function DemoPaymentDetailView({ id }: { id: string }) {
                 variant="danger"
                 onClick={() => {
                   if (refundMinor <= 0) {
-                    setFeedback("Enter a positive refund amount.");
+                    setError("Enter a positive refund amount.");
                     return;
                   }
                   if (!reason.trim()) {
-                    setFeedback("Enter a refund reason before confirming.");
+                    setError("Enter a refund reason before confirming.");
                     return;
                   }
-                  setFeedback(null);
+                  setError(null);
                   setConfirmOpen(true);
                 }}
               >
@@ -345,7 +351,7 @@ function DemoPaymentDetailView({ id }: { id: string }) {
       <ConfirmDialog
         open={confirmOpen}
         onOpenChange={setConfirmOpen}
-        title="Confirm Owner refund"
+        title="Confirm Super admin refund"
         description={`Refund ${formatMoneyMinor(refundMinor, pay.currency)} on payment ${pay.id}?`}
         consequence={`Consumes ${formatMoneyMinor(Math.min(refundMinor, unalloc), pay.currency)} unallocated credit and de-allocates ${formatMoneyMinor(excessOverUnalloc, pay.currency)} from linked invoice(s).`}
         confirmLabel={`Refund ${formatMoneyMinor(refundMinor, pay.currency)}`}
@@ -356,7 +362,12 @@ function DemoPaymentDetailView({ id }: { id: string }) {
             reason,
             deallocations: autoDeallocs,
           });
-          setFeedback(res.ok ? "Refund and negative allocation rows recorded." : res.error ?? "Refund rejected.");
+          if (res.ok) {
+            setError(null);
+            setToast("Refund and negative allocation rows recorded.");
+          } else {
+            setError(res.error ?? "Refund rejected.");
+          }
           setConfirmOpen(false);
         }}
       />

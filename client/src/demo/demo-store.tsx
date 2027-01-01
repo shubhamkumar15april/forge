@@ -8,7 +8,7 @@ import type {
   DemoClass,
   DemoClassDeliveryMode,
   DemoInvoice,
-  DemoMember,
+  DemoMember, DemoMemberDetails,
   DemoMembership,
   DemoPayment,
   DemoPlan,
@@ -18,6 +18,7 @@ import type {
   Role,
 } from "./types";
 import { addDaysIso, diffDaysIso } from "@/lib/format";
+import { demoCollectorName } from "@/demo/collectors";
 
 export interface DemoActionResult<T = unknown> {
   ok: boolean;
@@ -45,7 +46,7 @@ interface DemoContextValue {
     phone: string | null;
     email: string | null;
     notes: string | null;
-  }) => DemoActionResult<DemoMember>;
+  } & DemoMemberDetails) => DemoActionResult<DemoMember>;
   enrollMember: (input: {
     memberId?: string | null;
     newMember?: {
@@ -54,7 +55,8 @@ interface DemoContextValue {
       phone: string | null;
       email: string | null;
       notes: string | null;
-    };
+    } & DemoMemberDetails;
+    admissionFeeMinor?: number;
     planVersionId: string;
     startDate: string;
     trainerId?: string | null;
@@ -72,12 +74,15 @@ interface DemoContextValue {
     planVersionId: string;
   }) => DemoActionResult<{ membership: DemoMembership; invoice: DemoInvoice }>;
   assignTrainer: (memberId: string, trainerId: string) => DemoActionResult<void>;
+  deleteMember: (memberId: string) => DemoActionResult<void>;
   checkInMember: (memberId: string, overrideReason?: string) => DemoActionResult<void>;
   recordPayment: (input: {
     memberId: string;
     amountMinor: number;
-    method: DemoPayment["method"];
+    method: DemoPayment["method"] | "";
     externalReference: string | null;
+    receivedByUserId?: string;
+    note?: string | null;
   }) => DemoActionResult<DemoPayment>;
   refundPayment: (input: {
     paymentId: string;
@@ -327,12 +332,13 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       phone: string | null;
       email: string | null;
       notes: string | null;
-    }): DemoActionResult<DemoMember> => {
+    } & DemoMemberDetails): DemoActionResult<DemoMember> => {
       if (!input.firstName.trim() || !input.lastName.trim()) {
         return { ok: false, error: "First and last name are required." };
       }
       const nextNum = state.memberSeq + 1;
       const member: DemoMember = {
+        ...input,
         id: `m_demo_${nextNum}`,
         branchId: state.branch.id,
         memberCode: `M-${String(nextNum).padStart(6, "0")}`,
@@ -363,7 +369,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         phone: string | null;
         email: string | null;
         notes: string | null;
-      };
+      } & DemoMemberDetails;
+      admissionFeeMinor?: number;
       planVersionId: string;
       startDate: string;
       trainerId?: string | null;
@@ -387,17 +394,18 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       if (overlap) {
         return {
           ok: false,
-          error: `Overlaps existing membership (${overlap.startDate} to ${overlap.endDate}).`,
+          error: `Overlaps existing enrolment (${overlap.startDate} to ${overlap.endDate}).`,
         };
       }
 
       let resolvedMember = state.members.find((m) => m.id === input.memberId);
       if (!resolvedMember) {
         if (!input.newMember?.firstName.trim() || !input.newMember?.lastName.trim()) {
-          return { ok: false, error: "Member first and last name are required." };
+          return { ok: false, error: "Student first and last name are required." };
         }
         const nextMemNum = state.memberSeq + 1;
         resolvedMember = {
+          ...input.newMember,
           id: targetMemberId,
           branchId: state.branch.id,
           memberCode: `M-${String(nextMemNum).padStart(6, "0")}`,
@@ -411,6 +419,9 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         };
       }
 
+      const off = Math.min(input.newMember?.discountMinor ?? 0, version.priceMinor);
+      const fee = version.priceMinor - off;
+      const admission = input.admissionFeeMinor ?? 0;
       const nextInvNum = state.invoiceSeq + 1;
       const membership: DemoMembership = {
         id: `ms_demo_${Date.now()}`,
@@ -421,7 +432,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         endDate,
         status: input.startDate > state.todayGymDay ? "scheduled" : "active",
         cancelEffectiveDate: null,
-        priceMinor: version.priceMinor,
+        priceMinor: fee,
         currency: version.currency,
       };
       const invoice: DemoInvoice = {
@@ -430,19 +441,21 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         membershipId: membership.id,
         number: `INV-2026-${String(nextInvNum).padStart(6, "0")}`,
         issueDate: state.todayGymDay,
-        dueDate: addDaysIso(state.todayGymDay, 7),
+        // Same as the server: a plan's fee is due when the plan starts.
+        dueDate: input.startDate > state.todayGymDay ? input.startDate : state.todayGymDay,
         status: "open",
-        totalMinor: version.priceMinor,
+        totalMinor: fee + admission,
         currency: version.currency,
         voidReason: null,
         lines: [
           {
             id: `il_demo_${nextInvNum}`,
-            description: `${plan.name} (v${version.versionNo})`,
+            description: `${plan.name} (v${version.versionNo})${off ? ", after discount" : ""}`,
             quantity: 1,
-            unitPriceMinor: version.priceMinor,
-            amountMinor: version.priceMinor,
+            unitPriceMinor: fee,
+            amountMinor: fee,
           },
+          ...(admission ? [{ id: `il_demo_${nextInvNum}_a`, description: "Admission fee", quantity: 1, unitPriceMinor: admission, amountMinor: admission }] : []),
         ],
       };
 
@@ -497,7 +510,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     }): DemoActionResult<void> => {
       const ms = state.memberships.find((m) => m.id === input.membershipId);
       if (!ms || ms.status !== "active") {
-        return { ok: false, error: "Only active memberships can be frozen." };
+        return { ok: false, error: "Only active enrolments can be frozen." };
       }
       if (!input.reason.trim()) {
         return { ok: false, error: "Freeze reason is required." };
@@ -566,7 +579,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
       const ms = state.memberships.find((m) => m.id === membershipId);
       const frz = state.freezes.find((f) => f.membershipId === membershipId && f.status === "active");
       if (!ms || ms.status !== "frozen" || !frz) {
-        return { ok: false, error: "No active freeze found for this membership." };
+        return { ok: false, error: "No active freeze found for this enrolment." };
       }
       const r = state.todayGymDay;
       const newEndDate = addDaysIso(r, frz.remainingDays - 1);
@@ -614,7 +627,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
           membershipId,
           type: "cancelled",
           occurredOn: prev.todayGymDay,
-          detail: "Membership cancelled (no automatic refund)",
+          detail: "Enrolment cancelled (no automatic refund)",
           createdAt: new Date().toISOString(),
         },
         ...prev.membershipEvents,
@@ -630,7 +643,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     }): DemoActionResult<{ membership: DemoMembership; invoice: DemoInvoice }> => {
       const target = state.memberships.find((m) => m.id === input.membershipId);
       if (!target || target.status === "frozen" || target.status === "scheduled" || target.status === "cancelled") {
-        return { ok: false, error: "Frozen, scheduled, or cancelled memberships cannot be renewed." };
+        return { ok: false, error: "Frozen, scheduled, or cancelled enrolments cannot be renewed." };
       }
       const plan = state.plans.find((p) => p.versions.some((v) => v.id === input.planVersionId));
       const pv = plan?.versions.find((v) => v.id === input.planVersionId);
@@ -661,7 +674,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         membershipId: renewal.id,
         number: `INV-2026-${String(nextInv).padStart(6, "0")}`,
         issueDate: state.todayGymDay,
-        dueDate: addDaysIso(state.todayGymDay, 7),
+        dueDate: startDate > state.todayGymDay ? startDate : state.todayGymDay,
         status: "open",
         totalMinor: pv.priceMinor,
         currency: pv.currency,
@@ -703,7 +716,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     (memberId: string, trainerId: string): DemoActionResult<void> => {
       const trainer = state.trainers.find((t) => t.id === trainerId && t.status === "active");
       if (!trainer) {
-        return { ok: false, error: "Selected trainer is inactive or unavailable." };
+        return { ok: false, error: "Selected instructor is inactive or unavailable." };
       }
       setState((prev) => ({
         ...prev,
@@ -725,11 +738,22 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     [state.trainers],
   );
 
+  /** As on the server: the personal details go and the money records stay. */
+  const deleteMember = useCallback((memberId: string): DemoActionResult<void> => {
+    setState((prev) => ({
+      ...prev,
+      members: prev.members.map((m) => (m.id === memberId
+        ? { id: m.id, branchId: m.branchId, memberCode: m.memberCode, createdAt: m.createdAt, firstName: "Deleted", lastName: "Student", phone: "", email: null, notes: null, status: "anonymized" as const }
+        : m)),
+    }));
+    return { ok: true };
+  }, []);
+
   const checkInMember = useCallback(
     (memberId: string, overrideReason?: string): DemoActionResult<void> => {
       const status = getDerivedMemberStatus(memberId);
       if (status === "anonymized") {
-        return { ok: false, error: "Anonymized member cannot check in." };
+        return { ok: false, error: "Anonymized student cannot check in." };
       }
       const recent = state.attendance.find(
         (a) =>
@@ -741,7 +765,7 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         return { ok: false, error: `Duplicate check-in blocked (prior check-in at ${recent.checkedInAt}).` };
       }
       if (status !== "active" && !overrideReason?.trim()) {
-        return { ok: false, error: "No active membership covering today. Provide an override reason." };
+        return { ok: false, error: "No active enrolment covering today. Provide an override reason." };
       }
 
       setState((prev) => ({
@@ -767,9 +791,13 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
     (input: {
       memberId: string;
       amountMinor: number;
-      method: DemoPayment["method"];
+      method: DemoPayment["method"] | "";
       externalReference: string | null;
+      receivedByUserId?: string;
+      note?: string | null;
     }): DemoActionResult<DemoPayment> => {
+      if (!input.method) return { ok: false, error: "Choose how the student paid." };
+      if (!input.receivedByUserId) return { ok: false, error: "Choose who took the payment." };
       if (input.amountMinor <= 0) {
         return { ok: false, error: "Payment amount must be greater than zero." };
       }
@@ -781,6 +809,8 @@ export function DemoStoreProvider({ children }: { children: React.ReactNode }) {
         method: input.method,
         receivedAt: new Date().toISOString(),
         externalReference: input.externalReference?.trim() || null,
+        receivedByName: demoCollectorName(input.receivedByUserId),
+        note: input.note ?? null,
       };
 
       let remaining = input.amountMinor;
@@ -1086,7 +1116,7 @@ function normalizeDemoClassDelivery(
             c.endsAt > input.startsAt,
         );
         if (overlap) {
-          return { ok: false, error: `Trainer already assigned to '${overlap.name}' in this slot.` };
+          return { ok: false, error: `Instructor already assigned to '${overlap.name}' in this slot.` };
         }
       }
       const created: DemoClass = {
@@ -1153,7 +1183,7 @@ function normalizeDemoClassDelivery(
           m.endDate >= classDate,
       );
       if (!hasCoverage) {
-        return { ok: false, error: "Member lacks an active/scheduled membership covering class date." };
+        return { ok: false, error: "Student lacks an active/scheduled enrolment covering class date." };
       }
 
       const bookedCount = state.bookings.filter((b) => b.classId === classId && b.status === "booked").length;
@@ -1231,7 +1261,7 @@ function normalizeDemoClassDelivery(
               return { ...b, status: "booked", waitlistSeq: null };
             }
             if (skippedIds.has(b.id)) {
-              return { ...b, status: "skipped", skipReason: "No active covering membership" };
+              return { ...b, status: "skipped", skipReason: "No active covering enrolment" };
             }
             return b;
           }),
@@ -1279,6 +1309,7 @@ function normalizeDemoClassDelivery(
       renewMembership,
       assignTrainer,
       checkInMember,
+      deleteMember,
       recordPayment,
       refundPayment,
       voidInvoice,
@@ -1313,6 +1344,7 @@ function normalizeDemoClassDelivery(
       renewMembership,
       assignTrainer,
       checkInMember,
+      deleteMember,
       recordPayment,
       refundPayment,
       voidInvoice,

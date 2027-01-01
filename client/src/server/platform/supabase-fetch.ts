@@ -39,7 +39,7 @@ async function resolveViaDoh(hostname: string, signal?: AbortSignal): Promise<st
     dohUrl.searchParams.set("type", "A");
     const response = await fetch(dohUrl, {
       headers: { Accept: "application/dns-json" },
-      redirect: "error",
+      redirect: "manual", // Workers refuse "error"; a redirect is not "ok", so it still fails.
       signal: combineSignals(signal, AbortSignal.timeout(2500)),
     });
     if (!response.ok) return null;
