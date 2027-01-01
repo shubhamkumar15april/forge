@@ -25,7 +25,7 @@ export const paymentDetailsBody = (d: PaymentDetails) => ({
 
 interface Collector { id: string; name: string }
 
-const field = "min-h-10 w-full min-w-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm";
+const field = "field field-sm w-full min-w-0";
 
 export function PaymentDetailsFields({ idPrefix, value, onChange, noteClassName }: {
   idPrefix: string;
@@ -64,7 +64,7 @@ export function PaymentDetailsFields({ idPrefix, value, onChange, noteClassName 
           <option value="" disabled>{failed ? "Could not load staff" : people ? "Choose person" : "Loading…"}</option>
           {people?.map((p) => <option key={p.id} value={p.id}>{p.id === user?.id ? `${p.name} (you)` : p.name}</option>)}
         </select>
-        {failed ? <p role="alert" className="mt-1 text-[11px] text-[var(--color-danger-text)]">Reload the page to try again.</p> : null}
+        {failed ? <p role="alert" className="mt-1 text-xs text-[var(--color-danger-text)]">Reload the page to try again.</p> : null}
       </div>
       <div>
         <label htmlFor={`${idPrefix}-ref`} className="mb-1 block text-xs font-medium">Reference <span className="font-normal text-[var(--color-text-secondary)]">(optional)</span></label>

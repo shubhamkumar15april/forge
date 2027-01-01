@@ -3,9 +3,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { MemberCombobox } from "@/components/members/member-combobox";
 import { Field, inputClass, labelClass } from "@/components/student-app/fields";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonLines } from "@/components/ui/skeleton";
 import type { AdminCourse, CoursesApi, CourseStudent } from "@/lib/courses/admin-api";
 import { formatMoneyMinor } from "@/lib/format";
 
@@ -59,17 +62,22 @@ export function CourseStudents({ api, course, zone, busy, run, onError, onChange
       </Card>
       <Card className="space-y-3">
         <CardTitle>Students with this course</CardTitle>
-        {!students ? <p className="text-sm text-[var(--color-text-secondary)]">Loading…</p> : !students.length ? <p className="text-sm text-[var(--color-text-secondary)]">Nobody yet.</p> : (
+        {!students ? <SkeletonLines label="course students" lines={3} /> : !students.length ? (
+          <EmptyState title="No students enrolled yet" description="Use the form above to grant this course to a student." />
+        ) : (
           <ul className="divide-y divide-[var(--color-border)] text-sm">
             {students.map((s) => (
               <li key={s.memberId} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
-                <span className="min-w-48 flex-1">
-                  <span className="font-semibold">{s.name}</span> <span className="text-xs text-[var(--color-text-secondary)]">{s.memberCode}</span>
-                  <span className="block text-xs text-[var(--color-text-secondary)]">
-                    {paid(s)} · since {day(s.startsAt)}{s.endsAt ? ` · ${Date.parse(s.endsAt) <= now ? "ended" : "until"} ${day(s.endsAt)}` : ""}
+                <span className="flex min-w-48 flex-1 items-center gap-2.5">
+                  <Avatar name={s.name} />
+                  <span>
+                    <span className="font-semibold">{s.name}</span> <span className="text-xs text-[var(--color-text-secondary)]">{s.memberCode}</span>
+                    <span className="block text-xs text-[var(--color-text-secondary)]">
+                      {paid(s)} · since {day(s.startsAt)}{s.endsAt ? ` · ${Date.parse(s.endsAt) <= now ? "ended" : "until"} ${day(s.endsAt)}` : ""}
+                    </span>
                   </span>
                 </span>
-                <span className="text-xs">{s.lessonsDone} of {course.lessonCount} lessons watched</span>
+                <span className="text-xs tabular-nums">{s.lessonsDone} of {course.lessonCount} lessons watched</span>
                 <Button type="button" size="sm" variant="ghost" disabled={busy} onClick={() => setRemoving(s)}>Take away</Button>
               </li>
             ))}

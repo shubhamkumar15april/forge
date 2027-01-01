@@ -5,23 +5,26 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  ArrowRight,
-  ChevronLeft,
-  ChevronRight,
+  ChevronDown,
   ClipboardCheck,
   CreditCard,
   RefreshCw,
-  Search,
-  ShieldAlert,
   Upload,
-  UserCheck,
   UserPlus,
-  Users,
   X,
 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { Avatar } from "@/components/ui/avatar";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterBar, FilterCheck, FilterSelect, SearchField } from "@/components/ui/filter-bar";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines, SkeletonRows } from "@/components/ui/skeleton";
+import { TableRegion } from "@/components/ui/table-region";
+import { useScrollEdges } from "@/components/ui/use-scroll-edges";
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { MemberAddWorkspace } from "@/components/members/member-add-workspace";
 import {
@@ -39,7 +42,7 @@ import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { cn } from "@/lib/utils";
-import { can } from "@/lib/access/permissions";
+import { can, canOpenPage } from "@/lib/access/permissions";
 
 type MembersTabId =
   | "directory"
@@ -134,12 +137,11 @@ function MembersHubFrame({
   const scopedMemberId = searchParams.get("memberId") ?? "";
   const scopedStep = searchParams.get("step") === "enroll" ? "enroll" : undefined;
 
-  const [railCollapsed, setRailCollapsed] = useState(false);
-  const [railQuery, setRailQuery] = useState("");
+  const tabStripRef = React.useRef<HTMLDivElement>(null);
+  useScrollEdges(tabStripRef);
   const [tabHistory, setTabHistory] = useState<string[]>([]);
 
   const navigateTab = (tab: MembersTabId, extra?: { memberId?: string; step?: "enroll" | "pay_now" }) => {
-    setRailQuery("");
     const currentQs = searchParams.toString();
     const currentUrl = currentQs ? `${pathname}?${currentQs}` : pathname;
     const next = new URLSearchParams();
@@ -155,7 +157,6 @@ function MembersHubFrame({
   };
 
   const navigateBack = () => {
-    setRailQuery("");
     if (tabHistory.length > 0) {
       const previous = tabHistory[tabHistory.length - 1]!;
       setTabHistory((prev) => prev.slice(0, -1));
@@ -165,317 +166,180 @@ function MembersHubFrame({
     navigateTab("directory");
   };
 
-  const groups: { group: string; items: NavGroupItem[] }[] = useMemo(() => {
-    const allGroups: { group: string; items: NavGroupItem[] }[] = [
+  const actionItems: NavGroupItem[] = useMemo(() => {
+    const items: NavGroupItem[] = [
       {
-        group: "Intake & Profiles",
-        items: [
-          {
-            id: "directory",
-            label: "Directory",
-            description: "Search, filter, and quick-view all students",
-            icon: Users,
-          },
-          ...(tabs.has("add")
-            ? [
-                {
-                  id: "add" as const,
-                  label: "Add student & check",
-                  description: "Register student with live bottom duplicate screen",
-                  icon: UserPlus,
-                },
-              ]
-            : []),
-        ],
+        id: "add",
+        label: "Add student & check",
+        description: "Register student with live bottom duplicate screen",
+        icon: UserPlus,
       },
-      ...(tabs.size > 1
-        ? [
-            {
-              group: "Billing & Floor",
-              items: [
-                {
-                  id: "enroll" as const,
-                  label: "Enrol & fee receipts",
-                  description: "Assign plans, collect fees, and print receipts",
-                  icon: CreditCard,
-                },
-                {
-                  id: "attendance" as const,
-                  label: "Track attendance",
-                  description: "Gate verification, desk check-ins, and overrides",
-                  icon: ClipboardCheck,
-                },
-                {
-                  id: "renewals" as const,
-                  label: "Monitor renewals",
-                  description: "Upcoming expiries, follow-ups, and quick renew",
-                  icon: RefreshCw,
-                  ...(renewalsBadge ? { badge: renewalsBadge } : {}),
-                },
-              ],
-            },
-            {
-              group: "Account & Care",
-              items: [
-                {
-                  id: "account" as const,
-                  label: "View account",
-                  description: "360° balances, invoices, receipts, and history",
-                  icon: UserCheck,
-                },
-                {
-                  id: "issues" as const,
-                  label: "Student issues",
-                  description: "Overdue dues, door sync alerts, and requests",
-                  icon: ShieldAlert,
-                  ...(issuesBadge ? { badge: issuesBadge } : {}),
-                },
-              ],
-            },
-          ]
-        : []),
+      {
+        id: "enroll",
+        label: "Enrol & fee receipts",
+        description: "Assign plans, collect fees, and print receipts",
+        icon: CreditCard,
+      },
+      {
+        id: "attendance",
+        label: "Track attendance",
+        description: "Gate verification, desk check-ins, and overrides",
+        icon: ClipboardCheck,
+      },
+      {
+        id: "renewals",
+        label: "Monitor renewals",
+        description: "Upcoming expiries, follow-ups, and quick renew",
+        icon: RefreshCw,
+        ...(renewalsBadge ? { badge: renewalsBadge } : {}),
+      },
     ];
-    return allGroups
-      .map((group) => ({ ...group, items: group.items.filter((item) => tabs.has(item.id)) }))
-      .filter((group) => group.items.length > 0);
-  }, [tabs, issuesBadge, renewalsBadge]);
+    return items.filter((item) => tabs.has(item.id));
+  }, [tabs, renewalsBadge]);
 
-  const normalizedSearch = railQuery.trim().toLowerCase();
-  const filteredGroups = useMemo(() => {
-    if (!normalizedSearch) return groups;
-    return groups
-      .map((g) => ({
-        ...g,
-        items: g.items.filter(
-          (item) =>
-            item.label.toLowerCase().includes(normalizedSearch) ||
-            item.description.toLowerCase().includes(normalizedSearch) ||
-            g.group.toLowerCase().includes(normalizedSearch),
-        ),
-      }))
-      .filter((g) => g.items.length > 0);
-  }, [groups, normalizedSearch]);
-
-  const hubCards = useMemo(() => groups.flatMap((g) => g.items).filter((i) => i.id !== "directory"), [groups]);
+  const canSeeLeads = !demo && canOpenPage(me, "/leads", ["owner", "manager", "reception"]);
+  const canSeePlans = canOpenPage(me, "/plans", ["owner", "manager", "reception"]);
   const headerMeta = TAB_TITLES[activeTab];
 
+  const primaryTabs: { key: string; label: string; active: boolean; href?: string; tab?: MembersTabId; badge?: string }[] = [
+    { key: "directory", label: "Directory", active: activeTab === "directory", tab: "directory" },
+    ...(canSeeLeads ? [{ key: "leads", label: "Enquiries", active: false, href: "/leads" }] : []),
+    ...(canSeePlans ? [{ key: "plans", label: "Fee Plans", active: false, href: "/plans" }] : []),
+    ...(tabs.has("account") ? [{ key: "account", label: "View account", active: activeTab === "account", tab: "account" as const }] : []),
+    ...(tabs.has("issues")
+      ? [{ key: "issues", label: "Student issues", active: activeTab === "issues", tab: "issues" as const, badge: issuesBadge }]
+      : []),
+  ];
+
+  const openScoped = (id: MembersTabId) =>
+    navigateTab(id, scopedMemberId && (id === "enroll" || id === "account") ? { memberId: scopedMemberId } : undefined);
+
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title={headerMeta.title}
         subtitle={headerMeta.subtitle}
         backHref={activeTab !== "directory" ? pathname : undefined}
         backLabel="All Students"
         onBack={activeTab !== "directory" ? navigateBack : undefined}
+        hideTabs
         actions={
-          activeTab === "directory" || (!demo && canImport) ? (
-            <div className="flex flex-wrap gap-2">
-              {activeTab === "directory" ? directoryActions : null}
-              {!demo && canImport ? (
-                <Button asChild variant="secondary">
-                  <Link href="/members/import">
-                    <Upload className="h-4 w-4" aria-hidden="true" />
-                    <span>Import CSV</span>
-                  </Link>
-                </Button>
-              ) : null}
-            </div>
-          ) : undefined
-        }
-      />
-
-      <div className="flex flex-col gap-6 lg:flex-row lg:items-start">
-        {/* Left Navigation Rail matching /settings layout */}
-        <aside
-          className={cn(
-            "no-print w-full min-w-0 shrink-0 transition-[width] duration-200 lg:sticky lg:top-20",
-            railCollapsed ? "lg:w-[68px]" : "lg:w-64",
-          )}
-          aria-label="Students workspace sections"
-        >
-          <div className="glass-panel space-y-3 rounded-2xl border border-[var(--color-border)] p-3">
-            <div className={cn("flex items-center gap-2", railCollapsed ? "justify-center" : "justify-between")}>
-              {!railCollapsed ? (
-                <div className="relative min-w-0 flex-1">
-                  <Search
-                    className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-[var(--color-text-secondary)]"
-                    aria-hidden="true"
-                  />
-                  <input
-                    type="search"
-                    aria-label="Filter student tools"
-                    value={railQuery}
-                    onChange={(e) => setRailQuery(e.target.value)}
-                    placeholder="Filter student tools..."
-                    className="min-h-9 w-full rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] py-1.5 pr-2.5 pl-8 text-xs text-[var(--color-text-primary)]"
-                  />
-                </div>
-              ) : null}
-              <button
-                type="button"
-                aria-label={railCollapsed ? "Expand students menu" : "Collapse students menu"}
-                aria-expanded={!railCollapsed}
-                title={railCollapsed ? "Expand students menu" : "Collapse students menu"}
-                onClick={() => setRailCollapsed((prev) => !prev)}
-                className="hidden h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] lg:inline-flex"
-              >
-                {railCollapsed ? (
-                  <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                ) : (
-                  <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-
-            {filteredGroups.map((group, idx) => (
-              <div
-                key={group.group}
-                className={cn("space-y-1", idx > 0 ? "border-t border-[var(--color-border)] pt-2.5" : "")}
-              >
-                {!railCollapsed ? (
-                  <p className="px-3 pb-0.5 text-[10px] font-semibold tracking-wider text-[var(--color-text-secondary)] uppercase">
-                    {group.group}
-                  </p>
-                ) : null}
-                <div className="flex flex-wrap gap-1 lg:flex-col">
-                  {group.items.map((item) => {
+          <div className="flex flex-wrap items-center gap-2">
+            {activeTab === "directory" ? directoryActions : null}
+            {!demo && canImport ? (
+              <Button asChild variant="secondary" allowOffline>
+                <Link href="/members/import">
+                  <Upload className="h-4 w-4" aria-hidden="true" />
+                  <span>Import CSV</span>
+                </Link>
+              </Button>
+            ) : null}
+            {actionItems.length > 0 ? (
+              <Menu>
+                <MenuTrigger>
+                  <Button type="button" variant="secondary" allowOffline>
+                    <span>Actions</span>
+                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
+                  </Button>
+                </MenuTrigger>
+                <MenuContent align="end" className="w-64">
+                  {actionItems.map((item) => {
                     const Icon = item.icon;
-                    const active = activeTab === item.id;
                     return (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() =>
-                          navigateTab(
-                            item.id,
-                            scopedMemberId && (item.id === "enroll" || item.id === "account")
-                              ? { memberId: scopedMemberId }
-                              : undefined,
-                          )
-                        }
-                        aria-current={active ? "page" : undefined}
-                        aria-label={railCollapsed ? item.label : undefined}
-                        title={railCollapsed ? item.label : undefined}
-                        className={cn(
-                          "flex min-h-9 items-center rounded-xl py-1.5 text-left text-xs font-medium transition-colors lg:w-full",
-                          railCollapsed ? "justify-center px-0" : "justify-between gap-2 px-3",
-                          active
-                            ? "bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent-text)]"
-                            : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]",
-                        )}
-                      >
-                        <span className="flex items-center gap-2">
-                          <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                          {!railCollapsed ? <span>{item.label}</span> : null}
-                        </span>
-                        {!railCollapsed && item.badge ? (
-                          <span className="rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-accent-text)] tabular-nums">
+                      <MenuItem key={item.id} onSelect={() => openScoped(item.id)}>
+                        <Icon className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        {item.badge ? (
+                          <span className="rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent-text)] tabular-nums">
                             {item.badge}
                           </span>
                         ) : null}
-                      </button>
+                      </MenuItem>
                     );
                   })}
-                </div>
-              </div>
-            ))}
+                </MenuContent>
+              </Menu>
+            ) : null}
           </div>
-        </aside>
+        }
+      />
 
-        {/* Right Main Content Workspace */}
-        <div className="w-full min-w-0 flex-1 space-y-6">
-          {activeTab === "directory" ? (
-            <>
-              {/* Quick Operational Directory Cards mirroring /settings hub cards */}
-              <div className="no-print grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                {hubCards.map((card) => {
-                  const Icon = card.icon;
-                  return (
-                    <button
-                      key={card.id}
-                      type="button"
-                      onClick={() => navigateTab(card.id)}
-                      className="group flex w-full min-w-0 items-center justify-between gap-3 overflow-hidden rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3.5 text-left transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-bg-subtle)]/50"
-                    >
-                      <div className="flex min-w-0 flex-1 items-center gap-3">
-                        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
-                          <Icon className="h-4 w-4" aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-2">
-                            <p className="truncate text-sm font-semibold text-[var(--color-text-primary)]">
-                              {card.label}
-                            </p>
-                            {card.badge ? (
-                              <span className="rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-[10px] font-semibold text-[var(--color-accent-text)] tabular-nums">
-                                {card.badge}
-                              </span>
-                            ) : null}
-                          </div>
-                          <p className="truncate text-xs text-[var(--color-text-secondary)]">
-                            {card.description}
-                          </p>
-                        </div>
-                      </div>
-                      <ArrowRight
-                        className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--color-accent-text)]"
-                        aria-hidden="true"
-                      />
-                    </button>
-                  );
-                })}
-              </div>
-
-              {directoryContent}
-            </>
-          ) : null}
-
-          {activeTab === "add" ? (
-            <MemberAddWorkspace
-              onCreated={(created) => navigateTab("account", { memberId: created.id })}
-              onSelectExisting={(memId, action) =>
-                navigateTab(action, action === "enroll" ? { memberId: memId, step: "enroll" } : { memberId: memId })
-              }
-              onCancel={navigateBack}
-            />
-          ) : null}
-
-          {activeTab === "enroll" ? (
-            <MemberEnrollReceiptPanel
-              initialMemberId={scopedMemberId}
-              initialStep={scopedStep}
-              onOpenAccount={(memId) => navigateTab("account", { memberId: memId })}
-              onBack={navigateBack}
-            />
-          ) : null}
-
-          {activeTab === "attendance" ? (
-            <MemberAttendancePanel
-              onOpenAccount={(memId) => navigateTab("account", { memberId: memId })}
-            />
-          ) : null}
-
-          {activeTab === "renewals" ? (
-            <MemberRenewalsPanel
-              onOpenEnrollForMember={(memId) => navigateTab("enroll", { memberId: memId })}
-              onOpenAccount={(memId) => navigateTab("account", { memberId: memId })}
-            />
-          ) : null}
-
-          {activeTab === "account" ? (
-            <MemberAccountPanel
-              initialMemberId={scopedMemberId}
-              onCollectForMember={(memId) => navigateTab("enroll", { memberId: memId })}
-            />
-          ) : null}
-
-          {activeTab === "issues" ? (
-            <MemberIssuesPanel
-              onCollectForMember={(memId) => navigateTab("enroll", { memberId: memId })}
-              onOpenAccount={(memId) => navigateTab("account", { memberId: memId })}
-            />
-          ) : null}
+      <nav aria-label="Students workspace sections" className="no-print min-w-0">
+        <div ref={tabStripRef} className="tab-bar scroll-fade scrollbar-none flex-nowrap overflow-x-auto">
+          {primaryTabs.map((item) =>
+            item.href ? (
+              <Link key={item.key} href={item.href} className="tab-link shrink-0">
+                {item.label}
+              </Link>
+            ) : (
+              <button
+                key={item.key}
+                type="button"
+                aria-current={item.active ? "page" : undefined}
+                onClick={() => item.tab && openScoped(item.tab)}
+                className="tab-link shrink-0"
+              >
+                <span>{item.label}</span>
+                {item.badge ? (
+                  <>
+                    {" "}
+                    <span className="rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent-text)] tabular-nums">
+                      {item.badge}
+                    </span>
+                  </>
+                ) : null}
+              </button>
+            ),
+          )}
         </div>
+      </nav>
+
+      <div className="w-full min-w-0 space-y-6">
+        {activeTab === "directory" ? directoryContent : null}
+
+        {activeTab === "add" ? (
+          <MemberAddWorkspace
+            onCreated={(created) => navigateTab("account", { memberId: created.id })}
+            onSelectExisting={(memId, action) =>
+              navigateTab(action, action === "enroll" ? { memberId: memId, step: "enroll" } : { memberId: memId })
+            }
+            onCancel={navigateBack}
+          />
+        ) : null}
+
+        {activeTab === "enroll" ? (
+          <MemberEnrollReceiptPanel
+            initialMemberId={scopedMemberId}
+            initialStep={scopedStep}
+            onOpenAccount={(memId) => navigateTab("account", { memberId: memId })}
+            onBack={navigateBack}
+          />
+        ) : null}
+
+        {activeTab === "attendance" ? (
+          <MemberAttendancePanel onOpenAccount={(memId) => navigateTab("account", { memberId: memId })} />
+        ) : null}
+
+        {activeTab === "renewals" ? (
+          <MemberRenewalsPanel
+            onOpenEnrollForMember={(memId) => navigateTab("enroll", { memberId: memId })}
+            onOpenAccount={(memId) => navigateTab("account", { memberId: memId })}
+          />
+        ) : null}
+
+        {activeTab === "account" ? (
+          <MemberAccountPanel
+            initialMemberId={scopedMemberId}
+            onCollectForMember={(memId) => navigateTab("enroll", { memberId: memId })}
+          />
+        ) : null}
+
+        {activeTab === "issues" ? (
+          <MemberIssuesPanel
+            onCollectForMember={(memId) => navigateTab("enroll", { memberId: memId })}
+            onOpenAccount={(memId) => navigateTab("account", { memberId: memId })}
+          />
+        ) : null}
       </div>
     </div>
   );
@@ -695,134 +559,117 @@ function ServerMembersContent() {
 
   const directoryContent = (
     <div className="space-y-4">
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
 
-      <Card>
-        <div className="grid gap-3 md:grid-cols-4">
-          <div className="relative md:col-span-2">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--color-text-secondary)]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              aria-label="Search students"
-              placeholder="Search name, phone, email, or code (e.g. M-000001)..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] py-2 pr-3 pl-9 text-sm text-[var(--color-text-primary)]"
-            />
-          </div>
+      <FilterBar
+        active={Boolean(searchInput.trim() || urlStatus !== "all" || urlTrainer !== "all" || urlRenewalDue)}
+        onClear={() => {
+          setSearchInput("");
+          router.push(memView.defaultFilter !== "all" ? `${pathname}?status=all` : pathname);
+        }}
+      >
+        <SearchField
+          label="Search students"
+          placeholder="Search name, phone, email, or code…"
+          value={searchInput}
+          onChange={setSearchInput}
+        />
 
-          <select
-            aria-label="Filter by status"
-            value={urlStatus}
-            onChange={(e) => {
-              const val = e.target.value;
-              const next = new URLSearchParams(searchParams.toString());
-              if (val === "all" && memView.defaultFilter === "all") next.delete("status");
-              else next.set("status", val);
-              const qs = next.toString();
-              router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-            }}
-            className="min-h-11 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
-          >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="frozen">Frozen</option>
-            <option value="scheduled">Scheduled</option>
-            <option value="expired">Expired</option>
-            <option value="none">No plan</option>
-          </select>
+        <FilterSelect
+          label="Status"
+          name="Filter by status"
+          value={urlStatus}
+          neutral="all"
+          onChange={(val) => {
+            const next = new URLSearchParams(searchParams.toString());
+            if (val === "all" && memView.defaultFilter === "all") next.delete("status");
+            else next.set("status", val);
+            const qs = next.toString();
+            router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+          }}
+        >
+          <option value="all">All</option>
+          <option value="active">Active</option>
+          <option value="frozen">Frozen</option>
+          <option value="scheduled">Scheduled</option>
+          <option value="expired">Expired</option>
+          <option value="none">No plan</option>
+        </FilterSelect>
 
-          <select
-            aria-label="Filter by instructor"
-            value={urlTrainer}
-            onChange={(e) => updateFilter("trainerId", e.target.value)}
-            className="min-h-11 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
-          >
-            <option value="all">All instructors</option>
-            {trainers.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <FilterSelect
+          label="Instructor"
+          name="Filter by instructor"
+          value={urlTrainer}
+          neutral="all"
+          onChange={(val) => updateFilter("trainerId", val)}
+        >
+          <option value="all">All</option>
+          {trainers.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </FilterSelect>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={urlRenewalDue}
-              onChange={(e) => updateFilter("renewalDue", e.target.checked ? "true" : null)}
-            />
-            <span>Renewal due (14-day window)</span>
-          </label>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSearchInput("");
-              router.push(memView.defaultFilter !== "all" ? `${pathname}?status=all` : pathname);
-            }}
-            className="font-medium text-[var(--color-accent-text)] hover:underline"
-          >
-            Clear filters
-          </button>
-        </div>
-      </Card>
+        <FilterCheck
+          label="Renewal due (14d)"
+          checked={urlRenewalDue}
+          onChange={(checked) => updateFilter("renewalDue", checked ? "true" : null)}
+        />
+      </FilterBar>
 
       {loadingList && items.length === 0 ? (
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">Loading students...</p>
+          <SkeletonRows label="students" rows={6} avatar />
         </Card>
       ) : items.length === 0 ? (
-        <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No students matched the active filters.</p>
-        </Card>
+        <EmptyState
+          title="No students match"
+          description="Try another search or clear the active filters."
+        />
       ) : (
         <>
-          <div tabIndex={0} role="region" aria-label="Students table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] glass-panel md:block">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
+          <TableRegion label="Students table" className="hidden rounded-2xl border border-[var(--color-border)] glass-panel md:block">
+            <table className="data-table data-table-flush rounds-top">
+              <thead>
                 <tr>
-                  <th className={cn("px-5 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Student</th>
+                  <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Student</th>
                   {!memView.hiddenColumns.includes("code") ? (
-                    <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Code</th>
+                    <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Code</th>
                   ) : null}
                   {!memView.hiddenColumns.includes("status") ? (
-                    <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Status</th>
+                    <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Status</th>
                   ) : null}
-                  <th className={cn("px-5 text-right font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Actions</th>
+                  <th className={cn("text-right font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
+              <tbody>
                 {items.map((m) => {
-                  const cellPad = memView.density === "compact" ? "py-2" : "py-3.5";
+                  const cellPad = memView.density === "compact" ? "!py-2" : "!py-3.5";
                   return (
-                    <tr key={m.id} className="hover:bg-[var(--color-bg-subtle)]/40">
-                      <td className={cn("px-5", cellPad)}>
-                        <Link href={`/members/${m.id}`} className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-text)] hover:underline">
-                          {m.displayName}
-                        </Link>
-                        {!memView.hiddenColumns.includes("phone") ? (
-                          <p className="text-xs text-[var(--color-text-secondary)]">{m.phone ?? "No phone"}</p>
-                        ) : null}
+                    <tr key={m.id}>
+                      <td className={cellPad}>
+                        <div className="flex items-center gap-3">
+                          <Avatar name={m.displayName} />
+                          <div className="min-w-0">
+                            <Link href={`/members/${m.id}`} className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-text)] hover:underline">
+                              {m.displayName}
+                            </Link>
+                            {!memView.hiddenColumns.includes("phone") ? (
+                              <p className="text-xs text-[var(--color-text-secondary)]">{m.phone ?? "No phone"}</p>
+                            ) : null}
+                          </div>
+                        </div>
                       </td>
                       {!memView.hiddenColumns.includes("code") ? (
-                        <td className={cn("px-4 font-mono text-xs text-[var(--color-text-secondary)]", cellPad)}>{m.memberCode}</td>
+                        <td className={cn("font-mono text-xs text-[var(--color-text-secondary)]", cellPad)}>{m.memberCode}</td>
                       ) : null}
                       {!memView.hiddenColumns.includes("status") ? (
-                        <td className={cn("px-4", cellPad)}>
+                        <td className={cellPad}>
                           <MemberStatusBadge status={m.accessStatus} />
                         </td>
                       ) : null}
-                      <td className={cn("px-5 text-right", cellPad)}>
+                      <td className={cn("text-right", cellPad)}>
                         <div className="inline-flex items-center gap-1.5">
                           <Link
                             href={`${pathname}?tab=account&memberId=${encodeURIComponent(m.id)}`}
@@ -844,7 +691,7 @@ function ServerMembersContent() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
 
           <div className="space-y-3 md:hidden">
             {items.map((m) => (
@@ -883,13 +730,13 @@ function ServerMembersContent() {
             ))}
           </div>
 
-          {nextCursor ? (
-            <div className="flex justify-center">
-              <Button type="button" variant="secondary" disabled={loadingMore} allowOffline onClick={() => void loadMore()}>
-                {loadingMore ? "Loading..." : "Load more"}
-              </Button>
-            </div>
-          ) : null}
+          <ListFooter
+            shown={items.length}
+            hasMore={Boolean(nextCursor)}
+            loading={loadingMore}
+            onMore={() => void loadMore()}
+            label="Load more"
+          />
         </>
       )}
 
@@ -969,9 +816,11 @@ function ServerMembersContent() {
                     </button>
                   </Dialog.Close>
                 </div>
-                <p className={previewError ? "text-sm text-[var(--color-danger-text)]" : "text-sm text-[var(--color-text-secondary)]"}>
-                  {previewError ?? "Loading student preview..."}
-                </p>
+                {previewError ? (
+                  <Notice tone="error">{previewError}</Notice>
+                ) : (
+                  <SkeletonLines label="Loading student preview" lines={4} />
+                )}
               </div>
             )}
           </Dialog.Content>
@@ -1140,144 +989,131 @@ function DemoMembersContent() {
 
   const directoryContent = (
     <div className="space-y-4">
-      <Card>
-        <div className="grid gap-3 md:grid-cols-4">
-          <div className="relative md:col-span-2">
-            <Search
-              className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--color-text-secondary)]"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              aria-label="Search students"
-              placeholder="Search name, phone, email, or code (e.g. M-000001)..."
-              value={searchInput}
-              onChange={(e) => setSearchInput(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] py-2 pr-3 pl-9 text-sm text-[var(--color-text-primary)]"
-            />
-          </div>
+      <FilterBar
+        active={Boolean(searchInput.trim() || urlStatus !== "all" || urlTrainer !== "all" || urlRenewalDue)}
+        onClear={() => {
+          setSearchInput("");
+          router.push(memView.defaultFilter !== "all" ? `${pathname}?status=all` : pathname);
+        }}
+      >
+        <SearchField
+          label="Search students"
+          placeholder="Search name, phone, email, or code…"
+          value={searchInput}
+          onChange={setSearchInput}
+        />
 
-          <select
-            aria-label="Filter by status"
-            value={urlStatus}
-            onChange={(e) => {
-              const val = e.target.value;
-              const next = new URLSearchParams(searchParams.toString());
-              if (val === "all" && memView.defaultFilter === "all") next.delete("status");
-              else next.set("status", val);
-              const qs = next.toString();
-              router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
-            }}
-            className="min-h-11 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
-          >
-            <option value="all">All statuses</option>
-            <option value="active">Active</option>
-            <option value="frozen">Frozen</option>
-            <option value="scheduled">Scheduled</option>
-            <option value="expired">Expired</option>
-            <option value="none">No plan</option>
-          </select>
+        <FilterSelect
+          label="Status"
+          name="Filter by status"
+          value={urlStatus}
+          neutral="all"
+          onChange={(val) => {
+            const next = new URLSearchParams(searchParams.toString());
+            if (val === "all" && memView.defaultFilter === "all") next.delete("status");
+            else next.set("status", val);
+            const qs = next.toString();
+            router.push(qs ? `${pathname}?${qs}` : pathname, { scroll: false });
+          }}
+        >
+          <option value="all">All</option>
+          <option value="active">Active</option>
+          <option value="frozen">Frozen</option>
+          <option value="scheduled">Scheduled</option>
+          <option value="expired">Expired</option>
+          <option value="none">No plan</option>
+        </FilterSelect>
 
-          <select
-            aria-label="Filter by instructor"
-            value={urlTrainer}
-            onChange={(e) => updateFilter("trainerId", e.target.value)}
-            className="min-h-11 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
-          >
-            <option value="all">All instructors</option>
-            {state.trainers.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </div>
+        <FilterSelect
+          label="Instructor"
+          name="Filter by instructor"
+          value={urlTrainer}
+          neutral="all"
+          onChange={(val) => updateFilter("trainerId", val)}
+        >
+          <option value="all">All</option>
+          {state.trainers.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.name}
+            </option>
+          ))}
+        </FilterSelect>
 
-        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
-            <input
-              type="checkbox"
-              checked={urlRenewalDue}
-              onChange={(e) => updateFilter("renewalDue", e.target.checked ? "true" : null)}
-            />
-            <span>Renewal due (14-day window)</span>
-          </label>
-
-          <button
-            type="button"
-            onClick={() => {
-              setSearchInput("");
-              router.push(memView.defaultFilter !== "all" ? `${pathname}?status=all` : pathname);
-            }}
-            className="font-medium text-[var(--color-accent-text)] hover:underline"
-          >
-            Clear filters
-          </button>
-        </div>
-      </Card>
+        <FilterCheck
+          label="Renewal due (14d)"
+          checked={urlRenewalDue}
+          onChange={(checked) => updateFilter("renewalDue", checked ? "true" : null)}
+        />
+      </FilterBar>
 
       {filtered.length === 0 ? (
-        <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No students matched the active filters.</p>
-        </Card>
+        <EmptyState
+          title="No students match"
+          description="Try another search or clear the active filters."
+        />
       ) : (
         <>
-          <div tabIndex={0} role="region" aria-label="Students table" className="hidden overflow-x-auto rounded-xl border border-[var(--color-border)] glass-panel md:block">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
+          <TableRegion label="Students table" className="hidden rounded-2xl border border-[var(--color-border)] glass-panel md:block">
+            <table className="data-table data-table-flush rounds-top">
+              <thead>
                 <tr>
-                  <th className={cn("px-5 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Student</th>
+                  <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Student</th>
                   {!memView.hiddenColumns.includes("status") ? (
-                    <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Status</th>
+                    <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Status</th>
                   ) : null}
                   {!memView.hiddenColumns.includes("membershipEnd") ? (
-                    <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Enrolment end</th>
+                    <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Enrolment end</th>
                   ) : null}
                   {!memView.hiddenColumns.includes("trainer") ? (
-                    <th className={cn("px-4 font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Instructor</th>
+                    <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Instructor</th>
                   ) : null}
                   {!memView.hiddenColumns.includes("outstanding") ? (
-                    <th className={cn("px-4 text-right font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Outstanding</th>
+                    <th className={cn("text-right font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Outstanding</th>
                   ) : null}
-                  <th className={cn("px-5 text-right font-medium", memView.density === "compact" ? "py-2" : "py-3")}>Actions</th>
+                  <th className={cn("text-right font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
+              <tbody>
                 {filtered.slice(0, memView.pageSize).map((m) => {
                   const status = getDerivedMemberStatus(m.id);
                   const ms = getMemberActiveMembership(m.id);
                   const trainer = getCurrentTrainerForMember(m.id);
                   const outstanding = getMemberOutstandingMinor(m.id);
-                  const cellPad = memView.density === "compact" ? "py-2" : "py-3.5";
+                  const cellPad = memView.density === "compact" ? "!py-2" : "!py-3.5";
                   return (
-                    <tr key={m.id} className="hover:bg-[var(--color-bg-subtle)]/40">
-                      <td className={cn("px-5", cellPad)}>
-                        <Link href={`/members/${m.id}`} className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-text)] hover:underline">
-                          {m.firstName} {m.lastName}
-                        </Link>
-                        {!memView.hiddenColumns.includes("phone") ? (
-                          <p className="text-xs text-[var(--color-text-secondary)]">
-                            {m.memberCode} · {m.phone ?? "No phone"}
-                          </p>
-                        ) : null}
+                    <tr key={m.id}>
+                      <td className={cellPad}>
+                        <div className="flex items-center gap-3">
+                          <Avatar name={`${m.firstName} ${m.lastName}`} />
+                          <div className="min-w-0">
+                            <Link href={`/members/${m.id}`} className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-text)] hover:underline">
+                              {m.firstName} {m.lastName}
+                            </Link>
+                            {!memView.hiddenColumns.includes("phone") ? (
+                              <p className="text-xs text-[var(--color-text-secondary)]">
+                                {m.memberCode} · {m.phone ?? "No phone"}
+                              </p>
+                            ) : null}
+                          </div>
+                        </div>
                       </td>
                       {!memView.hiddenColumns.includes("status") ? (
-                        <td className={cn("px-4", cellPad)}>
+                        <td className={cellPad}>
                           <MemberStatusBadge status={status} />
                         </td>
                       ) : null}
                       {!memView.hiddenColumns.includes("membershipEnd") ? (
-                        <td className={cn("tabular-nums px-4 text-xs", cellPad)}>{ms ? `${ms.startDate} → ${ms.endDate}` : "—"}</td>
+                        <td className={cn("tabular-nums text-xs", cellPad)}>{ms ? `${ms.startDate} – ${ms.endDate}` : "—"}</td>
                       ) : null}
                       {!memView.hiddenColumns.includes("trainer") ? (
-                        <td className={cn("px-4 text-xs", cellPad)}>{trainer?.name ?? "Unassigned"}</td>
+                        <td className={cn("text-xs", cellPad)}>{trainer?.name ?? "Unassigned"}</td>
                       ) : null}
                       {!memView.hiddenColumns.includes("outstanding") ? (
-                        <td className={cn("tabular-nums px-4 text-right font-medium", cellPad)}>
+                        <td className={cn("tabular-nums text-right font-medium", cellPad)}>
                           {formatMoneyMinor(outstanding, state.branch.currency)}
                         </td>
                       ) : null}
-                      <td className={cn("px-5 text-right", cellPad)}>
+                      <td className={cn("text-right", cellPad)}>
                         <div className="inline-flex items-center justify-end gap-2">
                           <Link
                             href={`${pathname}?tab=account&memberId=${encodeURIComponent(m.id)}`}
@@ -1299,7 +1135,7 @@ function DemoMembersContent() {
                 })}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
 
           <div className="space-y-3 md:hidden">
             {filtered.slice(0, memView.pageSize).map((m) => {

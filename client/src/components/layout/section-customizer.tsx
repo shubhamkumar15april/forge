@@ -4,13 +4,12 @@ import React, { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { Check, RotateCcw, SlidersHorizontal, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { useReturnFocus } from "@/components/ui/return-focus";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
-import {
-  createDefaultPreferences,
-  useCustomization,
-  type SectionViewKey,
-} from "@/lib/customization/preferences";
+import { createDefaultPreferences, useCustomization, type SectionViewKey } from "@/lib/customization/preferences";
 
 export interface CustomColumnOption {
   id: string;
@@ -42,35 +41,30 @@ export function ViewCustomizer({
   const [branchSaveErr, setBranchSaveErr] = useState<string | null>(null);
   const { user } = useSession();
   const demo = isDemoMode();
-  const {
-    prefs,
-    branchDefaults,
-    updateSectionView,
-    resetSectionView,
-    saveAsBranchDefaults,
-    savingBranchDefaults,
-  } = useCustomization();
+  const returnFocus = useReturnFocus();
+  const { prefs, branchDefaults, updateSectionView, resetSectionView, saveAsBranchDefaults, savingBranchDefaults } =
+    useCustomization();
 
   const view = prefs.views[sectionKey];
 
   return (
     <Dialog.Root open={open} onOpenChange={setOpen}>
       <Dialog.Trigger asChild>
-        <button
-          type="button"
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border-strong)] hover:text-[var(--color-text-primary)] sm:min-h-9"
-        >
+        <Button type="button" variant="secondary" size="sm" allowOffline>
           <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--color-accent-text)]" aria-hidden="true" />
           <span>Customize</span>
-        </button>
+        </Button>
       </Dialog.Trigger>
 
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--color-scrim)]/60 backdrop-blur-xs" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-5 shadow-2xl">
+        <Dialog.Content
+          {...returnFocus}
+          className="glass-popover fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(92vw,28rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] p-5 shadow-2xl"
+        >
           <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] pb-3">
             <div>
-              <Dialog.Title className="font-display text-base font-bold text-[var(--color-text-primary)]">
+              <Dialog.Title className="font-display text-base font-semibold text-[var(--color-text-primary)]">
                 Customize {title}
               </Dialog.Title>
               <Dialog.Description className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
@@ -81,7 +75,7 @@ export function ViewCustomizer({
               <button
                 type="button"
                 aria-label="Close customizer"
-                className="rounded-lg p-1.5 text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
+                className="inline-flex h-11 w-11 items-center justify-center rounded-full text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] sm:h-9 sm:w-9"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -118,39 +112,32 @@ export function ViewCustomizer({
               </div>
             ) : null}
 
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               <div>
                 <p className="mb-1.5 text-xs font-semibold text-[var(--color-text-primary)]">Row density</p>
-                <div className="grid grid-cols-2 gap-1 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-1 text-xs">
-                  {(["comfortable", "compact"] as const).map((d) => (
-                    <button
-                      key={d}
-                      type="button"
-                      aria-pressed={view.density === d}
-                      onClick={() => updateSectionView(sectionKey, { density: d })}
-                      className={`rounded-lg py-1.5 font-medium capitalize transition-colors ${
-                        view.density === d
-                          ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]"
-                          : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
-                      }`}
-                    >
-                      {d}
-                    </button>
-                  ))}
-                </div>
+                <SegmentedControl
+                  label="Row density"
+                  value={view.density}
+                  options={[
+                    { value: "comfortable", label: "Comfortable" },
+                    { value: "compact", label: "Compact" },
+                  ]}
+                  onChange={(density) => updateSectionView(sectionKey, { density })}
+                />
               </div>
 
               <div>
-                <label htmlFor={`cust-size-${sectionKey}`} className="mb-1.5 block text-xs font-semibold text-[var(--color-text-primary)]">
+                <label
+                  htmlFor={`cust-size-${sectionKey}`}
+                  className="mb-1.5 block text-xs font-semibold text-[var(--color-text-primary)]"
+                >
                   Items per load
                 </label>
                 <select
                   id={`cust-size-${sectionKey}`}
                   value={view.pageSize}
-                  onChange={(e) =>
-                    updateSectionView(sectionKey, { pageSize: Number(e.target.value) as 20 | 30 | 50 })
-                  }
-                  className="min-h-9 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-xs font-medium text-[var(--color-text-primary)]"
+                  onChange={(e) => updateSectionView(sectionKey, { pageSize: Number(e.target.value) as 20 | 30 | 50 })}
+                  className="field field-sm w-full"
                 >
                   {pageSizes.map((sz) => (
                     <option key={sz} value={sz}>
@@ -163,7 +150,10 @@ export function ViewCustomizer({
 
             {filterOptions.length > 0 ? (
               <div>
-                <label htmlFor={`cust-filter-${sectionKey}`} className="mb-1.5 block text-xs font-semibold text-[var(--color-text-primary)]">
+                <label
+                  htmlFor={`cust-filter-${sectionKey}`}
+                  className="mb-1.5 block text-xs font-semibold text-[var(--color-text-primary)]"
+                >
                   Default view / filter
                 </label>
                 <select
@@ -174,7 +164,7 @@ export function ViewCustomizer({
                     updateSectionView(sectionKey, { defaultFilter: nextVal });
                     onApplyFilter?.(nextVal);
                   }}
-                  className="min-h-9 w-full rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-xs font-medium text-[var(--color-text-primary)]"
+                  className="field field-sm w-full"
                 >
                   {filterOptions.map((opt) => (
                     <option key={opt.value} value={opt.value}>
@@ -185,40 +175,34 @@ export function ViewCustomizer({
               </div>
             ) : null}
 
-            {branchSaveMsg ? (
-              <p role="status" className="text-xs font-medium text-[var(--color-success-text)]">
-                {branchSaveMsg}
-              </p>
-            ) : null}
-            {branchSaveErr ? (
-              <p role="alert" className="text-xs font-medium text-[var(--color-danger-text)]">
-                {branchSaveErr}
-              </p>
-            ) : null}
+            <Notice tone="success">{branchSaveMsg}</Notice>
+            <Notice tone="error">{branchSaveErr}</Notice>
           </div>
 
           <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
-            <button
+            <Button
               type="button"
+              variant="ghost"
+              size="sm"
+              allowOffline
               onClick={() => {
                 setBranchSaveMsg(null);
                 setBranchSaveErr(null);
-                const nextDefault =
-                  (branchDefaults ?? createDefaultPreferences()).views[sectionKey].defaultFilter;
+                const nextDefault = (branchDefaults ?? createDefaultPreferences()).views[sectionKey].defaultFilter;
                 resetSectionView(sectionKey);
                 onApplyFilter?.(nextDefault);
               }}
-              className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               <span>Reset section</span>
-            </button>
+            </Button>
 
             <div className="flex items-center gap-2">
               {!demo && user?.role === "owner" ? (
                 <Button
                   type="button"
                   variant="secondary"
+                  size="sm"
                   loading={savingBranchDefaults}
                   onClick={async () => {
                     setBranchSaveMsg(null);
@@ -235,7 +219,7 @@ export function ViewCustomizer({
                 </Button>
               ) : null}
               <Dialog.Close asChild>
-                <Button type="button">
+                <Button type="button" size="sm" allowOffline>
                   <Check className="h-3.5 w-3.5" aria-hidden="true" />
                   <span>Done</span>
                 </Button>

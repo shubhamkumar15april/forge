@@ -12,7 +12,14 @@ import { moved, MoveButtons } from "@/components/student-app/home-designer";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState, NoMatches } from "@/components/ui/empty-state";
+import { FilterBar, SearchField } from "@/components/ui/filter-bar";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Toast } from "@/components/ui/toast";
 import { useDemoStore } from "@/demo/demo-store";
 import { can } from "@/lib/access/permissions";
 import { useSession } from "@/lib/auth/session-context";
@@ -39,6 +46,7 @@ export default function CoursesPage() {
   const currency = (api.demo ? demoState.branch.currency : branchCurrency) || "INR";
 
   const [part, setPart] = useState<"courses" | "coupons">("courses");
+  const [searchQuery, setSearchQuery] = useState("");
   const [courses, setCourses] = useState<AdminCourse[] | null>(null);
   const [uploadsReady, setUploadsReady] = useState(false);
   const [adding, setAdding] = useState(false);
@@ -94,8 +102,8 @@ export default function CoursesPage() {
 
   const messages = (
     <>
-      {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
-      {notice ? <p role="status" className="rounded-lg bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">{notice}</p> : null}
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setNotice(null)}>{notice}</Toast>
     </>
   );
   const confirm = (
@@ -128,9 +136,12 @@ export default function CoursesPage() {
             </>
           )} />
         {messages}
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Part of the course">
-          {TABS.map((t) => <Button key={t.key} type="button" size="sm" allowOffline variant={tab === t.key ? "primary" : "secondary"} aria-pressed={tab === t.key} disabled={Boolean(lessonDraft) && tab !== t.key} onClick={() => setTab(t.key)}>{t.label}</Button>)}
-        </div>
+        <SegmentedControl
+          label="Part of the course"
+          value={tab}
+          onChange={(next) => { if (!lessonDraft || tab === next) setTab(next); }}
+          options={TABS.map((t) => ({ value: t.key, label: t.label }))}
+        />
 
         {tab === "details" ? (
           <CourseForm key={open.version} course={open} currency={open.currency} busy={busy} context={context} onSave={(input) => void run(async () => { await api.save(input, open); await refresh(); return "Details saved."; })} />
@@ -148,7 +159,13 @@ export default function CoursesPage() {
               <CardTitle>Lessons</CardTitle>
               <Button type="button" onClick={() => { setWatching(null); setLessonDraft({ existing: null }); }}><Plus className="size-4" aria-hidden="true" />Add a lesson</Button>
             </div>
-            {!open.lessons.length ? <p className="text-sm text-[var(--color-text-secondary)]">Add the first lesson with its video. You can publish the course after that.</p> : (
+            {!open.lessons.length ? (
+              <EmptyState
+                icon={GraduationCap}
+                title="No lessons yet"
+                description="Add the first lesson with its video. You can publish the course after that."
+              />
+            ) : (
               <ol className="divide-y divide-[var(--color-border)]">
                 {open.lessons.map((lesson, index) => {
                   const facts = [lesson.section, lesson.seconds ? lengthText(lesson.seconds) : null, lesson.bytes ? fileSize(lesson.bytes) : null, lesson.videoId ? (lesson.hd ? "HD" : "Standard") : null].filter(Boolean).join(" · ");
@@ -187,14 +204,25 @@ export default function CoursesPage() {
     );
   }
 
+  const query = searchQuery.trim().toLowerCase();
+  const visibleCourses = courses
+    ? (query ? courses.filter((c) => c.title.toLowerCase().includes(query)) : courses)
+    : null;
+
   return (
     <div className="space-y-6">
       <PageHeader title="Courses" subtitle="Video lessons students buy and watch in the student app"
         actions={part === "courses" && !adding ? <Button type="button" onClick={() => { setNotice(null); setAdding(true); }}><Plus className="size-4" aria-hidden="true" />New course</Button> : undefined} />
       {messages}
-      <div className="flex flex-wrap gap-2" role="group" aria-label="Part of the page">
-        {(["courses", "coupons"] as const).map((key) => <Button key={key} type="button" size="sm" allowOffline variant={part === key ? "primary" : "secondary"} aria-pressed={part === key} onClick={() => { setPart(key); setAdding(false); }}>{key === "courses" ? "Courses" : "Coupons"}</Button>)}
-      </div>
+      <SegmentedControl
+        label="Part of the page"
+        value={part}
+        onChange={(key) => { setPart(key); setAdding(false); }}
+        options={[
+          { value: "courses", label: "Courses" },
+          { value: "coupons", label: "Coupons" },
+        ]}
+      />
       {part === "coupons" ? <Coupons api={api} courses={courses ?? []} currency={currency} zone={zone} busy={busy} run={run} onError={setError} /> : adding ? (
         <CourseForm course={null} currency={currency} busy={busy} context={context} onCancel={() => setAdding(false)} onSave={(input) => void run(async () => {
           const { id } = await api.save(input);
@@ -202,34 +230,61 @@ export default function CoursesPage() {
           await Promise.all([reload(), show(id)]);
           return "Course saved. Now add its lessons.";
         })} />
-      ) : !courses ? (error ? null : <Card><p className="text-sm text-[var(--color-text-secondary)]">Loading the courses…</p></Card>) : !courses.length ? (
-        <Card className="space-y-2">
-          <CardTitle>No courses yet</CardTitle>
-          <p className="text-sm text-[var(--color-text-secondary)]">Make a course, upload its lessons and publish it. Students can then buy it, watch it, and save lessons on their phone.</p>
+      ) : !courses ? (error ? null : <SkeletonRows label="Loading courses" rows={4} avatar />) : !courses.length ? (
+        <Card>
+          <EmptyState
+            icon={GraduationCap}
+            title="No courses yet"
+            description="Make a course, upload its lessons and publish it. Students can then buy it, watch it, and save lessons on their phone."
+            action={<Button type="button" onClick={() => { setNotice(null); setAdding(true); }}><Plus className="size-4" aria-hidden="true" />New course</Button>}
+          />
         </Card>
       ) : (
-        <Card>
-          <ul className="divide-y divide-[var(--color-border)]">
-            {courses.map((course, index) => (
-              <li key={course.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
-                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]"><GraduationCap className="size-5" aria-hidden="true" /></span>
-                <button type="button" className="min-h-11 min-w-48 flex-1 text-left" onClick={() => void run(async () => { setTab("lessons"); await show(course.id); return null; })}>
-                  <span className="block text-sm font-semibold hover:underline">{course.title}</span>
-                  <span className="block text-xs text-[var(--color-text-secondary)]">
-                    {priceText(course)} · {plural(course.lessonCount, "lesson")}{course.seconds ? ` · ${lengthText(course.seconds)}` : ""} · {plural(course.studentCount, "student")}{course.soldMinor ? ` · ${formatMoneyMinor(course.soldMinor, course.currency)} sold` : ""}
-                  </span>
-                </button>
-                <StateBadge course={course} />
-                <MoveButtons name={course.title} index={index} count={courses.length} onMove={(to) => {
-                  if (busy) return;
-                  const next = moved(courses, index, to);
-                  setCourses(next);
-                  void run(async () => { await api.order(next.map((c) => c.id)).catch(async (problem) => { await reload(); throw problem; }); return "Order saved."; });
-                }} />
-              </li>
-            ))}
-          </ul>
-        </Card>
+        <>
+          <FilterBar active={Boolean(query)} onClear={() => setSearchQuery("")}>
+            <SearchField
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Search courses…"
+              label="Search courses"
+            />
+          </FilterBar>
+          <Card className="space-y-3">
+            {visibleCourses && visibleCourses.length === 0 ? (
+              <NoMatches what="courses" active={Boolean(query)} onClear={() => setSearchQuery("")} />
+            ) : (
+              <ul className="divide-y divide-[var(--color-border)]">
+                {(visibleCourses ?? []).map((course, index) => (
+                  <li key={course.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-3">
+                    <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]"><GraduationCap className="size-5" aria-hidden="true" /></span>
+                    <button type="button" className="min-h-11 min-w-48 flex-1 text-left" onClick={() => void run(async () => { setTab("lessons"); await show(course.id); return null; })}>
+                      <span className="block text-sm font-semibold hover:underline">{course.title}</span>
+                      <span className="block text-xs text-[var(--color-text-secondary)]">
+                        {priceText(course)} · {plural(course.lessonCount, "lesson")}{course.seconds ? ` · ${lengthText(course.seconds)}` : ""} · {plural(course.studentCount, "student")}{course.soldMinor ? ` · ${formatMoneyMinor(course.soldMinor, course.currency)} sold` : ""}
+                      </span>
+                    </button>
+                    <StateBadge course={course} />
+                    {!query ? (
+                      <MoveButtons name={course.title} index={index} count={courses.length} onMove={(to) => {
+                        if (busy) return;
+                        const next = moved(courses, index, to);
+                        setCourses(next);
+                        void run(async () => { await api.order(next.map((c) => c.id)).catch(async (problem) => { await reload(); throw problem; }); return "Order saved."; });
+                      }} />
+                    ) : null}
+                  </li>
+                ))}
+              </ul>
+            )}
+            <ListFooter
+              shown={(visibleCourses ?? []).length}
+              total={courses.length}
+              hasMore={false}
+              onMore={() => {}}
+              label="Show more"
+            />
+          </Card>
+        </>
       )}
       {confirm}
     </div>

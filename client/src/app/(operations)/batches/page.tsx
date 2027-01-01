@@ -9,7 +9,10 @@ import { DanceLists } from "@/components/batches/dance-lists";
 import { errorText, feeText, mutedClass, schedule, type FeeOption, type TrainerOption } from "@/components/batches/shared";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { CapacityBar } from "@/components/ui/capacity-bar";
 import { Card } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useDemoStore } from "@/demo/demo-store";
 import { can } from "@/lib/access/permissions";
@@ -128,8 +131,8 @@ export default function BatchesPage() {
         ) : null}
       />
 
-      {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
-      {notice ? <p role="status" className="rounded-lg bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">{notice}</p> : null}
+      <Notice tone="error">{error}</Notice>
+      <Notice tone="success">{notice}</Notice>
 
       {editing ? (
         <BatchForm key={editing.batch?.id ?? "new"} batch={editing.batch} styles={styles} levels={levels} batches={batches ?? []}
@@ -150,7 +153,7 @@ export default function BatchesPage() {
           ) : null}
           <div className={`grid items-start gap-4 ${selected ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)]" : ""}`}>
             <div className="space-y-3">
-              {batches === null ? <p className={mutedClass}>Loading batches…</p>
+              {batches === null ? <Card><SkeletonLines label="batches" lines={4} /></Card>
                 : !shown.length ? (
                   <Card><p className="text-sm text-[var(--color-text-secondary)]">No batches yet. {canManage ? "Press New batch to make your first one." : "Ask a branch admin to create batches."}</p></Card>
                 ) : (
@@ -171,6 +174,7 @@ export default function BatchesPage() {
                               <span className="inline-flex items-center gap-1 whitespace-nowrap tabular-nums"><Users className="size-3.5" aria-hidden="true" />{b.activeStudents} of {b.capacity} students</span>
                               {b.feeMinor != null && b.feeDays ? <span className="whitespace-nowrap">{feeText(b.feeMinor, b.feeDays, b.feeCurrency ?? currency)}</span> : null}
                             </span>
+                            <CapacityBar booked={b.activeStudents} capacity={b.capacity} />
                           </Card>
                         </button>
                       </li>

@@ -2,10 +2,20 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
+import { Avatar } from "@/components/ui/avatar";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FormSheet } from "@/components/ui/form-sheet";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
+import { SkeletonRows } from "@/components/ui/skeleton";
+import { TableRegion } from "@/components/ui/table-region";
+import { Toast } from "@/components/ui/toast";
+import { Download, ShieldAlert } from "lucide-react";
 import { MemberCombobox } from "@/components/members/member-combobox";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
@@ -35,8 +45,13 @@ export default function RetentionPage() {
   const [exportingSubmit, setExportingSubmit] = useState(false);
   const [exportToken, setExportToken] = useState<string | null>(null);
   const [dialogError, setDialogError] = useState<string | null>(null);
+  const [holdOpen, setHoldOpen] = useState(false);
+  const [holdError, setHoldError] = useState<string | null>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  const [exportError, setExportError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (demo || !authenticated) return;
@@ -58,6 +73,9 @@ export default function RetentionPage() {
       })
       .catch((err) => {
         if (active) setError(err instanceof ApiProblemError ? err.message : "Retention review requires Super admin role.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -76,7 +94,6 @@ export default function RetentionPage() {
     }
     setDialogError(null);
     setError(null);
-    setFeedback(null);
     const trimmedCode = stepUpTotp.trim();
     const isTotp = /^\d{6}$/.test(trimmedCode);
     try {
@@ -92,7 +109,7 @@ export default function RetentionPage() {
       setStepUpPassword("");
       setStepUpTotp("");
       setSelectedIds([]);
-      setFeedback(`Retention deletion complete: ${data.wipedAssessmentCount} skill review(s) wiped and tombstoned.`);
+      setToast(`Retention deletion complete: ${data.wipedAssessmentCount} skill review(s) wiped and tombstoned.`);
       await load();
     } catch (err) {
       setDialogError(err instanceof ApiProblemError ? err.message : "Failed to wipe skill reviews.");
@@ -102,10 +119,9 @@ export default function RetentionPage() {
   const handleCreateHold = async (e: React.FormEvent) => {
     e.preventDefault();
     if (holdingSubmit) return;
-    setError(null);
-    setFeedback(null);
+    setHoldError(null);
     if (!holdMemberId.trim()) {
-      setError("Select a student from the search list first.");
+      setHoldError("Select a student from the search list first.");
       return;
     }
     setHoldingSubmit(true);
@@ -116,10 +132,11 @@ export default function RetentionPage() {
       });
       setHoldMemberId("");
       setHoldReason("");
-      setFeedback("Legal hold activated.");
+      setHoldOpen(false);
+      setToast("Legal hold activated.");
       await load();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to create legal hold.");
+      setHoldError(err instanceof ApiProblemError ? err.message : "Failed to create legal hold.");
     } finally {
       setHoldingSubmit(false);
     }
@@ -128,10 +145,10 @@ export default function RetentionPage() {
   const handlePreparePrivacyExport = async (e: React.FormEvent) => {
     e.preventDefault();
     if (exportingSubmit) return;
-    setError(null);
+    setExportError(null);
     setExportToken(null);
     if (!exportMemberId.trim()) {
-      setError("Select a student from the search list first.");
+      setExportError("Select a student from the search list first.");
       return;
     }
     setExportingSubmit(true);
@@ -141,9 +158,9 @@ export default function RetentionPage() {
         { method: "POST", body: {} },
       );
       setExportToken(data.token);
-      setFeedback(`Privacy export prepared (expires ${data.expiresAt}).`);
+      setToast(`Privacy export prepared (expires ${data.expiresAt}).`);
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to prepare privacy export.");
+      setExportError(err instanceof ApiProblemError ? err.message : "Failed to prepare privacy export.");
     } finally {
       setExportingSubmit(false);
     }
@@ -172,18 +189,22 @@ export default function RetentionPage() {
       <PageHeader
         title="Health Retention & Privacy"
         subtitle="3-year post-enrolment health record retention review and legal holds"
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="secondary" onClick={() => { setExportError(null); setExportOpen(true); }}>
+              <Download className="h-4 w-4" aria-hidden="true" />
+              <span>Privacy export</span>
+            </Button>
+            <Button type="button" onClick={() => { setHoldError(null); setHoldOpen(true); }}>
+              <ShieldAlert className="h-4 w-4" aria-hidden="true" />
+              <span>Place legal hold</span>
+            </Button>
+          </div>
+        }
       />
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
 
       <Card className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -198,24 +219,29 @@ export default function RetentionPage() {
           </Button>
         </div>
 
-        {items.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-secondary)]">No students currently due for 3-year health retention erasure.</p>
+        {loading && items.length === 0 ? (
+          <SkeletonRows label="Loading retention list" rows={4} avatar />
+        ) : items.length === 0 ? (
+          <EmptyState
+            title="No students due for erasure"
+            description="No students currently due for 3-year health retention erasure."
+          />
         ) : (
-          <div tabIndex={0} role="region" aria-label="Retention erasure table" className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+          <TableRegion label="Retention erasure table">
+            <table className="data-table w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                  <th className="py-2 pr-3">Select</th>
-                  <th className="py-2 pr-3">Student</th>
-                  <th className="py-2 pr-3">Last Enrolment End</th>
-                  <th className="py-2 pr-3">Skill reviews</th>
-                  <th className="py-2">Hold Status</th>
+                <tr>
+                  <th>Select</th>
+                  <th>Student</th>
+                  <th>Last Enrolment End</th>
+                  <th className="text-right">Skill reviews</th>
+                  <th>Hold Status</th>
                 </tr>
               </thead>
               <tbody>
                 {items.map((c) => (
-                  <tr key={c.memberId} className="border-b border-[var(--color-border)]">
-                    <td className="py-2.5 pr-3">
+                  <tr key={c.memberId} className="stack-row">
+                    <td data-label="Select" className="py-2.5">
                       <input
                         type="checkbox"
                         aria-label={`Select ${c.displayName}`}
@@ -225,76 +251,115 @@ export default function RetentionPage() {
                         className="h-4 w-4"
                       />
                     </td>
-                    <td className="py-2.5 pr-3 font-medium">
-                      {c.displayName} ({c.memberCode})
+                    <td className="cell-primary py-2.5 font-medium">
+                      <span className="flex items-center gap-2.5">
+                        <Avatar name={c.displayName} />
+                        <span>
+                          {c.displayName} ({c.memberCode})
+                        </span>
+                      </span>
                     </td>
-                    <td className="py-2.5 pr-3 font-mono text-xs">{c.lastMembershipEndDate ?? "—"}</td>
-                    <td className="tabular-nums py-2.5 pr-3">{c.assessmentCount}</td>
-                    <td className="py-2.5">
+                    <td data-label="Last enrolment end" className="py-2.5 font-mono text-xs tabular-nums">{c.lastMembershipEndDate ?? "—"}</td>
+                    <td data-label="Skill reviews" className="tabular-nums py-2.5 sm:text-right">{c.assessmentCount}</td>
+                    <td data-label="Status" className="py-2.5">
                       <StatusBadge tone={c.hasLegalHold ? "danger" : "warning"} label={c.hasLegalHold ? "Legal Hold" : "Due"} />
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
         )}
+        <ListFooter
+          shown={items.length}
+          total={items.length}
+          hasMore={false}
+          onMore={() => {}}
+          label="Show more"
+        />
       </Card>
 
-      <div className="grid gap-6 lg:grid-cols-2">
-        <Card>
-          <CardTitle className="mb-3">Place Legal Hold</CardTitle>
-          <form onSubmit={handleCreateHold} className="space-y-3">
-            <MemberCombobox
-              id="lh-mem"
-              label="Student (required)"
+      {exportToken ? (
+        <Notice tone="success">
+          Privacy export ready:{" "}
+          <a href={`/api/v1/privacy-exports/${exportToken}`} download className="font-semibold underline">
+            Download temporary privacy CSV
+          </a>
+        </Notice>
+      ) : null}
+
+      <FormSheet
+        open={holdOpen}
+        onOpenChange={setHoldOpen}
+        title="Place Legal Hold"
+        description="Prevents automated or manual retention erasure for this student."
+        error={holdError}
+      >
+        <form onSubmit={handleCreateHold} className="space-y-3">
+          <MemberCombobox
+            id="lh-mem"
+            label="Student (required)"
+            required
+            value={holdMemberId}
+            onChange={(nextId) => setHoldMemberId(nextId)}
+            placeholder="Search student by name, code, or phone…"
+          />
+          <div>
+            <label htmlFor="lh-reason" className="mb-1 block text-xs font-medium">
+              Reason <RequiredMark />
+            </label>
+            <input
+              id="lh-reason"
               required
-              value={holdMemberId}
-              onChange={(nextId) => setHoldMemberId(nextId)}
-              placeholder="Search student by name, code, or phone…"
+              value={holdReason}
+              onChange={(e) => setHoldReason(e.target.value)}
+              className="field"
             />
-            <div>
-              <label htmlFor="lh-reason" className="mb-1 block text-xs font-medium">
-                Reason (required)
-              </label>
-              <input
-                id="lh-reason"
-                required
-                value={holdReason}
-                onChange={(e) => setHoldReason(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            <Button type="submit" variant="secondary">
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setHoldOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={holdingSubmit}>
               Create legal hold
             </Button>
-          </form>
-        </Card>
+          </div>
+        </form>
+      </FormSheet>
 
-        <Card>
-          <CardTitle className="mb-3">Short-Lived Privacy Export (1h TTL)</CardTitle>
-          <form onSubmit={handlePreparePrivacyExport} className="space-y-3">
-            <MemberCombobox
-              id="px-mem"
-              label="Student (required)"
-              required
-              value={exportMemberId}
-              onChange={(nextId) => setExportMemberId(nextId)}
-              placeholder="Search student by name, code, or phone…"
-            />
-            <Button type="submit" variant="secondary">
+      <FormSheet
+        open={exportOpen}
+        onOpenChange={setExportOpen}
+        title="Short-Lived Privacy Export (1h TTL)"
+        description="Generates a temporary download link valid for one hour."
+        error={exportError}
+      >
+        <form onSubmit={handlePreparePrivacyExport} className="space-y-3">
+          <MemberCombobox
+            id="px-mem"
+            label="Student (required)"
+            required
+            value={exportMemberId}
+            onChange={(nextId) => setExportMemberId(nextId)}
+            placeholder="Search student by name, code, or phone…"
+          />
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setExportOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={exportingSubmit}>
               Prepare export link
             </Button>
-          </form>
-          {exportToken ? (
-            <div className="mt-3 rounded border border-[var(--color-border)] p-3 text-xs">
-              <a href={`/api/v1/privacy-exports/${exportToken}`} download className="font-semibold text-[var(--color-accent-text)] underline">
-                Download temporary privacy CSV
-              </a>
-            </div>
-          ) : null}
-        </Card>
-      </div>
+          </div>
+        </form>
+        {exportToken ? (
+          <Notice tone="success">
+            <a href={`/api/v1/privacy-exports/${exportToken}`} download className="font-semibold underline">
+              Download temporary privacy CSV
+            </a>
+          </Notice>
+        ) : null}
+      </FormSheet>
 
       <ConfirmDialog
         open={confirmOpen}
@@ -313,14 +378,10 @@ export default function RetentionPage() {
         onConfirm={() => void handleConfirmDelete()}
       >
         <div className="space-y-2.5">
-          {dialogError ? (
-            <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs text-[var(--color-danger-text)]">
-              {dialogError}
-            </p>
-          ) : null}
+          <Notice tone="error">{dialogError}</Notice>
           <div>
             <label htmlFor="ret-stepup-pw" className="mb-1 block text-xs font-medium text-[var(--color-text-primary)]">
-              Super admin password (required)
+              Super admin password <RequiredMark />
             </label>
             <input
               id="ret-stepup-pw"
@@ -329,7 +390,7 @@ export default function RetentionPage() {
               placeholder="Confirm your current password"
               value={stepUpPassword}
               onChange={(e) => setStepUpPassword(e.target.value)}
-              className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm"
+              className="field"
             />
           </div>
           <div>
@@ -342,7 +403,7 @@ export default function RetentionPage() {
               placeholder="6-digit TOTP or XXXXX-XXXXX-... recovery code"
               value={stepUpTotp}
               onChange={(e) => setStepUpTotp(e.target.value)}
-              className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 font-mono text-sm"
+              className="field font-mono"
             />
           </div>
         </div>

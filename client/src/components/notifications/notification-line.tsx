@@ -19,7 +19,7 @@ export function NotificationLine({ item, unread, showBranch, clamp }: { item: St
           {unread ? <span aria-hidden="true" className="mt-1 h-2 w-2 shrink-0 rounded-full bg-[var(--color-accent)]" /> : null}
         </span>
         <span className={cn("block text-xs text-[var(--color-text-secondary)]", clamp && "line-clamp-2")}>{item.body}</span>
-        <span className="block text-[11px] text-[var(--color-text-secondary)]">{notificationTime(item.createdAt)}{showBranch ? ` · ${item.branchName}` : ""}</span>
+        <span className="block text-xs text-[var(--color-text-secondary)]">{notificationTime(item.createdAt)}{showBranch ? ` · ${item.branchName}` : ""}</span>
       </span>
     </span>
   );

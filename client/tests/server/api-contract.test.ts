@@ -10,7 +10,7 @@ import { createRouteMatcher } from "@/server/api/router";
 
 describe("Next.js API operations", () => {
   it("implements each Forge OpenAPI method and path exactly once", () => {
-    const document = JSON.parse(readFileSync(new URL("../../../../docs/openapi.json", import.meta.url), "utf8")) as {
+    const document = JSON.parse(readFileSync(new URL("../../../docs/openapi.json", import.meta.url), "utf8")) as {
       paths: Record<string, Record<string, unknown>>;
     };
     const verbs = new Set(["get", "post", "put", "patch", "delete"]);

@@ -6,6 +6,17 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { NoMatches } from "@/components/ui/empty-state";
+import { FilterBar, FilterSelect, SearchField } from "@/components/ui/filter-bar";
+import { FormSheet } from "@/components/ui/form-sheet";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
+import { SkeletonRows } from "@/components/ui/skeleton";
+import { SummaryCard } from "@/components/ui/summary-card";
+import { TableRegion } from "@/components/ui/table-region";
+import { Toast } from "@/components/ui/toast";
+import { Plus } from "lucide-react";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
@@ -46,7 +57,11 @@ export default function ExpensesPage() {
   const [voidReason, setVoidReason] = useState("");
   const [voidError, setVoidError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetError, setSheetError] = useState<string | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
@@ -104,6 +119,9 @@ export default function ExpensesPage() {
       })
       .catch((err) => {
         if (active) setError(err instanceof ApiProblemError ? err.message : "Failed to load expenses.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -112,8 +130,9 @@ export default function ExpensesPage() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setFeedback(null);
+    if (creating) return;
+    setSheetError(null);
+    setCreating(true);
     try {
       await apiFetch("/api/v1/expenses", {
         method: "POST",
@@ -127,10 +146,13 @@ export default function ExpensesPage() {
       });
       setSupplier("");
       setReference("");
-      setFeedback("Expense recorded.");
+      setSheetOpen(false);
+      setToast("Expense recorded.");
       await load();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to record expense.");
+      setSheetError(err instanceof ApiProblemError ? err.message : "Failed to record expense.");
+    } finally {
+      setCreating(false);
     }
   };
 
@@ -142,7 +164,6 @@ export default function ExpensesPage() {
     }
     setError(null);
     setVoidError(null);
-    setFeedback(null);
     try {
       await apiFetch(`/api/v1/expenses/${voidTarget.id}/void`, {
         method: "POST",
@@ -150,7 +171,7 @@ export default function ExpensesPage() {
       });
       setVoidTarget(null);
       setVoidReason("");
-      setFeedback("Negative reversal entry recorded.");
+      setToast("Negative reversal entry recorded.");
       await load();
     } catch (err) {
       setVoidError(err instanceof ApiProblemError ? err.message : "Failed to void expense.");
@@ -187,12 +208,39 @@ export default function ExpensesPage() {
   const showAction = !expView.hiddenColumns.includes("action");
   const cellPad = expView.density === "compact" ? "py-1.5" : "py-2.5";
 
+  const filtersActive = Boolean(searchQuery.trim() || entryFilter !== "all");
+  const clearFilters = () => {
+    setSearchQuery("");
+    setFilterOverride("all");
+  };
+  const reversalCount = items.filter((e) => e.reversesExpenseId !== null || reversedIds.has(e.id)).length;
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Expenses"
-        subtitle={`Append-only expense ledger · Net total: ${formatMoneyMinor(netTotalMinor, currency)}`}
+        subtitle="Append-only expense ledger"
         actions={
+          <Button type="button" onClick={() => { setSheetError(null); setSheetOpen(true); }}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            <span>Record expense</span>
+          </Button>
+        }
+      />
+
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
+
+      <div className="stat-strip grid-cols-1 sm:grid-cols-3">
+        <SummaryCard label="Net total" value={formatMoneyMinor(netTotalMinor, currency)} />
+        <SummaryCard label="Loaded entries" value={items.length} />
+        <SummaryCard label="Reversals" value={reversalCount} tone={reversalCount > 0 ? "warning" : "neutral"} />
+      </div>
+
+      <FilterBar
+        active={filtersActive}
+        onClear={clearFilters}
+        view={
           <ViewCustomizer
             sectionKey="expenses"
             title="Expenses"
@@ -209,172 +257,183 @@ export default function ExpensesPage() {
             onApplyFilter={setFilterOverride}
           />
         }
-      />
+      >
+        <SearchField
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search supplier, category, ref…"
+          label="Search expenses"
+        />
+        <FilterSelect
+          label="Entries"
+          value={entryFilter}
+          onChange={setFilterOverride}
+         neutral="all">
+          <option value="all">All entries</option>
+          <option value="active">Active only</option>
+          <option value="reversals">Reversals only</option>
+        </FilterSelect>
+      </FilterBar>
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Card className="space-y-4">
+        <CardTitle>Expense Entries</CardTitle>
+        {loading && items.length === 0 ? (
+          <SkeletonRows label="Loading expenses" rows={5} />
+        ) : filteredItems.length === 0 ? (
+          <NoMatches
+            what="expenses"
+            active={filtersActive}
+            onClear={clearFilters}
+            empty="No expenses recorded yet"
+            more={Boolean(nextCursor)}
+          />
+        ) : (
+          <TableRegion label="Expense entries table">
+            <table className="data-table w-full text-left text-sm">
+              <thead>
+                <tr>
+                  {showDate ? <th>Date</th> : null}
+                  <th>Category / Supplier</th>
+                  {showAmount ? <th className="text-right">Amount</th> : null}
+                  {showAction ? <th className="text-right">Action</th> : null}
+                </tr>
+              </thead>
+              <tbody>
+                {filteredItems.map((e) => {
+                  const isRev = e.reversesExpenseId !== null;
+                  const alreadyReversed = reversedIds.has(e.id);
+                  return (
+                    <tr key={e.id} className="stack-row">
+                      {showDate ? (
+                        <td data-label="Date" className={`${cellPad} font-mono text-xs whitespace-nowrap tabular-nums`}>
+                          {e.expenseDate}
+                        </td>
+                      ) : null}
+                      <td className={`cell-primary ${cellPad}`}>
+                        <p className="font-medium">{e.category} · {e.supplier}</p>
+                        <p className="text-xs text-[var(--color-text-secondary)]">
+                          {isRev ? `Reversal: ${e.reversalReason}` : e.reference ?? "No ref"}
+                        </p>
+                      </td>
+                      {showAmount ? (
+                        <td data-label="Amount" className={`tabular-nums ${cellPad} font-semibold sm:text-right`}>
+                          {formatMoneyMinor(e.amountMinor, e.currency)}
+                        </td>
+                      ) : null}
+                      {showAction ? (
+                        <td data-label="Action" className={`${cellPad} sm:text-right`}>
+                          {isRev ? (
+                            <StatusBadge tone="danger" label="Reversal" />
+                          ) : alreadyReversed ? (
+                            <StatusBadge tone="neutral" label="Reversed" />
+                          ) : (
+                            <Button type="button" size="sm" variant="danger" onClick={() => setVoidTarget(e)}>
+                              Void
+                            </Button>
+                          )}
+                        </td>
+                      ) : null}
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </TableRegion>
+        )}
+        <ListFooter
+          shown={filteredItems.length}
+          hasMore={Boolean(nextCursor)}
+          loading={loadingMore}
+          onMore={() => void loadMore()}
+          label="Load more expenses"
+        />
+      </Card>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card>
-          <CardTitle className="mb-3">Record expense</CardTitle>
-          <form onSubmit={handleCreate} className="space-y-3">
-            <div>
-              <label htmlFor="exp-cat" className="mb-1 block text-xs font-medium">
-                Category
-              </label>
-              <select
-                id="exp-cat"
-                value={category}
-                onChange={(e) => setCategory(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              >
-                <option value="Utilities">Utilities</option>
-                <option value="Rent">Rent</option>
-                <option value="Equipment">Equipment</option>
-                <option value="Supplies">Supplies</option>
-                <option value="Staff">Staff</option>
-              </select>
-            </div>
-            <div>
-              <label htmlFor="exp-amt" className="mb-1 block text-xs font-medium">
-                Amount ({currency})
-              </label>
-              <input
-                id="exp-amt"
-                type="number"
-                min="0.01"
-                step="0.01"
-                required
-                value={amountMajor}
-                onChange={(e) => setAmountMajor(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="exp-date" className="mb-1 block text-xs font-medium">
-                Date
-              </label>
-              <input
-                id="exp-date"
-                type="date"
-                value={expenseDate}
-                onChange={(e) => setExpenseDate(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="exp-sup" className="mb-1 block text-xs font-medium">
-                Supplier (required)
-              </label>
-              <input
-                id="exp-sup"
-                required
-                value={supplier}
-                onChange={(e) => setSupplier(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="exp-ref" className="mb-1 block text-xs font-medium">
-                Reference
-              </label>
-              <input
-                id="exp-ref"
-                value={reference}
-                onChange={(e) => setReference(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            <Button type="submit" className="w-full">
-              Record expense
-            </Button>
-          </form>
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <CardTitle>Expense Entries</CardTitle>
+      <FormSheet
+        open={sheetOpen}
+        onOpenChange={setSheetOpen}
+        title="Record expense"
+        description="Draft stays saved if you close this panel."
+        error={sheetError}
+      >
+        <form onSubmit={handleCreate} className="space-y-3">
+          <div>
+            <label htmlFor="exp-cat" className="mb-1 block text-xs font-medium">
+              Category
+            </label>
+            <select
+              id="exp-cat"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="field"
+            >
+              <option value="Utilities">Utilities</option>
+              <option value="Rent">Rent</option>
+              <option value="Equipment">Equipment</option>
+              <option value="Supplies">Supplies</option>
+              <option value="Staff">Staff</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="exp-amt" className="mb-1 block text-xs font-medium">
+              Amount ({currency}) <RequiredMark />
+            </label>
             <input
-              type="text"
-              aria-label="Search expenses"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search supplier, category, ref…"
-              className="min-h-10 w-52 rounded-lg border border-[var(--color-border)] px-3 text-xs"
+              id="exp-amt"
+              type="number"
+              min="0.01"
+              step="0.01"
+              required
+              value={amountMajor}
+              onChange={(e) => setAmountMajor(e.target.value)}
+              className="field tabular-nums"
             />
           </div>
-          {filteredItems.length === 0 ? (
-            <p className="text-sm text-[var(--color-text-secondary)]">
-              {items.length === 0 ? "No expenses recorded." : "No expenses match the selected filter."}
-            </p>
-          ) : (
-            <div tabIndex={0} role="region" aria-label="Expense entries table" className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                    {showDate ? <th className="py-2 pr-3">Date</th> : null}
-                    <th className="py-2 pr-3">Category / Supplier</th>
-                    {showAmount ? <th className="py-2 pr-3">Amount</th> : null}
-                    {showAction ? <th className="py-2">Action</th> : null}
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredItems.map((e) => {
-                    const isRev = e.reversesExpenseId !== null;
-                    const alreadyReversed = reversedIds.has(e.id);
-                    return (
-                      <tr key={e.id} className="border-b border-[var(--color-border)]">
-                        {showDate ? (
-                          <td className={`${cellPad} pr-3 font-mono text-xs whitespace-nowrap`}>{e.expenseDate}</td>
-                        ) : null}
-                        <td className={`${cellPad} pr-3`}>
-                          <p className="font-medium">{e.category} · {e.supplier}</p>
-                          <p className="text-xs text-[var(--color-text-secondary)]">
-                            {isRev ? `Reversal: ${e.reversalReason}` : e.reference ?? "No ref"}
-                          </p>
-                        </td>
-                        {showAmount ? (
-                          <td className={`tabular-nums ${cellPad} pr-3 font-semibold`}>
-                            {formatMoneyMinor(e.amountMinor, e.currency)}
-                          </td>
-                        ) : null}
-                        {showAction ? (
-                          <td className={cellPad}>
-                            {isRev ? (
-                              <StatusBadge tone="danger" label="Reversal" />
-                            ) : alreadyReversed ? (
-                              <StatusBadge tone="neutral" label="Reversed" />
-                            ) : (
-                              <Button type="button" variant="danger" onClick={() => setVoidTarget(e)}>
-                                Void
-                              </Button>
-                            )}
-                          </td>
-                        ) : null}
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {nextCursor ? (
-            <div className="mt-3 flex justify-center border-t border-[var(--color-border)] pt-3">
-              <Button type="button" variant="secondary" size="sm" loading={loadingMore} onClick={() => void loadMore()}>
-                Load more expenses
-              </Button>
-            </div>
-          ) : null}
-        </Card>
-      </div>
+          <div>
+            <label htmlFor="exp-date" className="mb-1 block text-xs font-medium">
+              Date
+            </label>
+            <input
+              id="exp-date"
+              type="date"
+              value={expenseDate}
+              onChange={(e) => setExpenseDate(e.target.value)}
+              className="field"
+            />
+          </div>
+          <div>
+            <label htmlFor="exp-sup" className="mb-1 block text-xs font-medium">
+              Supplier <RequiredMark />
+            </label>
+            <input
+              id="exp-sup"
+              required
+              value={supplier}
+              onChange={(e) => setSupplier(e.target.value)}
+              className="field"
+            />
+          </div>
+          <div>
+            <label htmlFor="exp-ref" className="mb-1 block text-xs font-medium">
+              Reference
+            </label>
+            <input
+              id="exp-ref"
+              value={reference}
+              onChange={(e) => setReference(e.target.value)}
+              className="field"
+            />
+          </div>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setSheetOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={creating}>
+              Record expense
+            </Button>
+          </div>
+        </form>
+      </FormSheet>
 
       <ConfirmDialog
         open={voidTarget !== null}
@@ -398,7 +457,7 @@ export default function ExpensesPage() {
         onConfirm={() => void handleVoid()}
       >
         <label htmlFor="void-exp-reason" className="mb-1 block text-xs font-medium">
-          Reversal reason (required)
+          Reversal reason <RequiredMark />
         </label>
         <input
           id="void-exp-reason"
@@ -408,13 +467,9 @@ export default function ExpensesPage() {
             setVoidReason(e.target.value);
             if (voidError) setVoidError(null);
           }}
-          className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+          className="field"
         />
-        {voidError ? (
-          <p role="alert" className="mt-2 text-xs font-medium text-[var(--color-danger-text)]">
-            {voidError}
-          </p>
-        ) : null}
+        <Notice tone="error" className="mt-2">{voidError}</Notice>
       </ConfirmDialog>
     </div>
   );

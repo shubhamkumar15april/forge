@@ -4,7 +4,7 @@ import { importKey, openPiece, sealPiece } from "@/lib/courses/cipher";
 import { cleanCode, fromBase64, lengthText, OFFLINE_DAYS, priceWith, SEAL_BYTES, toBase64 } from "@/lib/courses/shared";
 import { planVideo } from "@/lib/media/plan";
 import type { AppPersonal } from "@/lib/student-app/config";
-import { offlineProblem } from "../../../student-app/src/lib/downloads";
+import { offlineProblem } from "../../student-app/src/lib/downloads";
 
 describe("Course videos are locked", () => {
   const raw = crypto.getRandomValues(new Uint8Array(32));

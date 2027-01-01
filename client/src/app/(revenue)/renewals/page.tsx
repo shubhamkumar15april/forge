@@ -2,10 +2,19 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
-import { Card } from "@/components/ui/card";
+import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { FilterBar, FilterSelect, SearchField } from "@/components/ui/filter-bar";
+import { FormSheet } from "@/components/ui/form-sheet";
+import { ListFooter, useShownRows } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { TableRegion } from "@/components/ui/table-region";
+import { Toast } from "@/components/ui/toast";
 import { useDemoStore } from "@/demo/demo-store";
 import { diffDaysIso, formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
@@ -30,11 +39,8 @@ interface RenewalCandidate {
   } | null;
 }
 
-function getInitials(name: string): string {
-  const parts = name.trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return "M";
-  if (parts.length === 1) return parts[0]!.slice(0, 2).toUpperCase();
-  return `${parts[0]![0]}${parts[parts.length - 1]![0]}`.toUpperCase();
+function formatStatusLabel(status: string): string {
+  return status.charAt(0).toUpperCase() + status.slice(1).replaceAll("_", " ");
 }
 
 function ServerRenewalsView() {
@@ -48,12 +54,14 @@ function ServerRenewalsView() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [manualWindowDays, setManualWindowDays] = useState<number | null>(null);
   const windowDays = manualWindowDays ?? (Number(renView.defaultFilter) || 14);
-  const [selectedMsId, setSelectedMsId] = useState<string | null>(null);
+  const [followUpTarget, setFollowUpTarget] = useState<RenewalCandidate | null>(null);
   const [outcome, setOutcome] = useState("contacted");
   const [note, setNote] = useState("");
   const [followUpOn, setFollowUpOn] = useState("");
   const [closePreviousOpen, setClosePreviousOpen] = useState(true);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -126,12 +134,13 @@ function ServerRenewalsView() {
     };
   }, [apiFetch, authenticated, debouncedSearch, renView.pageSize, windowDays]);
 
-  const handleLogFollowUp = async (e: React.FormEvent, membershipId: string) => {
+  const handleLogFollowUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
-    setFeedback(null);
+    if (!followUpTarget || submitting) return;
+    setFormError(null);
+    setSubmitting(true);
     try {
-      await apiFetch(`/api/v1/memberships/${membershipId}/follow-ups`, {
+      await apiFetch(`/api/v1/memberships/${followUpTarget.membershipId}/follow-ups`, {
         method: "POST",
         body: {
           outcome,
@@ -142,20 +151,21 @@ function ServerRenewalsView() {
       });
       setNote("");
       setFollowUpOn("");
-      setSelectedMsId(null);
-      setFeedback("Renewal follow-up recorded.");
+      setFollowUpTarget(null);
+      setToastMsg("Renewal follow-up recorded.");
       await load();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to record follow-up.");
+      setFormError(err instanceof ApiProblemError ? err.message : "Failed to record follow-up.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
   const handleCloseFollowUp = async (membershipId: string, followUpId: string) => {
     setError(null);
-    setFeedback(null);
     try {
       await apiFetch(`/api/v1/memberships/${membershipId}/follow-ups/${followUpId}/close`, { method: "POST" });
-      setFeedback("Open follow-up closed.");
+      setToastMsg("Open follow-up closed.");
       await load();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to close follow-up.");
@@ -163,85 +173,76 @@ function ServerRenewalsView() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Renewals"
         subtitle="A daily follow-up queue for expired and expiring enrolments."
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <input
-              type="text"
-              aria-label="Search renewals by student"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search student name or code…"
-              className="min-h-11 w-52 rounded-lg border border-[var(--color-border)] px-3 text-sm"
-            />
-            <ViewCustomizer
-              sectionKey="renewals"
-              title="Renewals"
-              columns={[
-                { id: "memberCode", label: "Student code" },
-                { id: "expiry", label: "Expiry date" },
-              ]}
-            />
-            <label className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-secondary)]">
-              <span>Window</span>
-              <select
-                value={windowDays}
-                onChange={(e) => setManualWindowDays(Number(e.target.value))}
-                className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-primary)]"
-              >
-                <option value={7}>+/- 7 days</option>
-                <option value={14}>+/- 14 days</option>
-                <option value={30}>+/- 30 days</option>
-              </select>
-            </label>
-          </div>
+          <ViewCustomizer
+            sectionKey="renewals"
+            title="Renewals"
+            columns={[
+              { id: "memberCode", label: "Student code" },
+              { id: "expiry", label: "Expiry date" },
+            ]}
+          />
         }
       />
 
-      {error ? (
-        <p role="alert" className="rounded-xl border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-xl border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <FilterBar
+        active={Boolean(searchQuery.trim() || windowDays !== 14)}
+        onClear={() => {
+          setSearchQuery("");
+          setManualWindowDays(14);
+        }}
+      >
+        <SearchField
+          label="Search renewals by student"
+          placeholder="Search student name or code…"
+          value={searchQuery}
+          onChange={setSearchQuery}
+        />
+        <FilterSelect
+          label="Window"
+          value={String(windowDays)}
+          neutral="14"
+          onChange={(v) => setManualWindowDays(Number(v) || 14)}
+        >
+          <option value="7">+/- 7 days</option>
+          <option value="14">+/- 14 days</option>
+          <option value="30">+/- 30 days</option>
+        </FilterSelect>
+      </FilterBar>
+
+      <Notice tone="error">{error}</Notice>
 
       {items.length === 0 ? (
-        <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No renewals currently due in this window.</p>
-        </Card>
+        <EmptyState
+          icon={RefreshCw}
+          title="No renewals currently due in this window."
+          description="Try widening the window to 30 days to see upcoming expiries."
+        />
       ) : (
-        <Card className="p-0">
-          <div tabIndex={0} role="region" aria-label="Renewals due table" className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+        <Card className="space-y-3 p-0">
+          <TableRegion label="Renewals due table">
+            <table className="data-table data-table-flush rounds-top">
               <thead>
-                <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                  <th className="px-5 py-3 font-medium">Student</th>
-                  {!renView.hiddenColumns.includes("expiry") ? (
-                    <th className="px-4 py-3 font-medium">Expiry</th>
-                  ) : null}
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-4 py-3 font-medium">Last follow-up</th>
-                  <th className="px-5 py-3 text-right font-medium">Actions</th>
+                <tr>
+                  <th>Student</th>
+                  {!renView.hiddenColumns.includes("expiry") ? <th>Expiry</th> : null}
+                  <th>Status</th>
+                  <th className="cell-wide">Last follow-up</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
+              <tbody>
                 {items.map((r) => {
-                  const cellPad = renView.density === "compact" ? "py-2" : "py-3.5";
+                  const cellPad = renView.density === "compact" ? "!py-2" : "!py-3.5";
                   return (
-                  <React.Fragment key={r.membershipId}>
-                    <tr className="hover:bg-[var(--color-bg-subtle)]/40">
-                      <td className={cn("px-5", cellPad)}>
+                    <tr key={r.membershipId} className="stack-row">
+                      <td className={cn("cell-lead", cellPad)}>
                         <div className="flex items-center gap-3">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] text-xs font-bold text-[var(--color-accent-text)]">
-                            {getInitials(r.memberName)}
-                          </span>
+                          <Avatar name={r.memberName} />
                           <div>
                             <Link href={`/members/${r.memberId}`} className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-text)] hover:underline">
                               {r.memberName}
@@ -253,14 +254,14 @@ function ServerRenewalsView() {
                         </div>
                       </td>
                       {!renView.hiddenColumns.includes("expiry") ? (
-                        <td className={cn("tabular-nums px-4 text-xs text-[var(--color-text-primary)]", cellPad)}>
+                        <td className={cn("cell-figure tabular-nums text-xs text-[var(--color-text-primary)]", cellPad)}>
                           {r.endDate}
                         </td>
                       ) : null}
-                      <td className={cn("px-4", cellPad)}>
-                        <StatusBadge tone={r.status === "active" ? "active" : "warning"} label={r.status} />
+                      <td className={cn("cell-state", cellPad)}>
+                        <StatusBadge tone={r.status === "active" ? "active" : "warning"} label={formatStatusLabel(r.status)} />
                       </td>
-                      <td className={cn("px-4 text-xs text-[var(--color-text-secondary)]", cellPad)}>
+                      <td className={cn("cell-note text-xs text-[var(--color-text-secondary)]", cellPad)}>
                         {r.openFollowUp ? (
                           <span className="capitalize text-[var(--color-text-primary)]">
                             {r.openFollowUp.outcome.replaceAll("_", " ")}
@@ -270,12 +271,13 @@ function ServerRenewalsView() {
                           "Not contacted"
                         )}
                       </td>
-                      <td className={cn("px-5 text-right", cellPad)}>
+                      <td className={cn("cell-action text-right", cellPad)}>
                         <div className="inline-flex flex-wrap justify-end gap-2">
                           {r.openFollowUp ? (
                             <Button
                               type="button"
-                              variant="secondary"
+                              variant="ghost"
+                              size="sm"
                               onClick={() => void handleCloseFollowUp(r.membershipId, r.openFollowUp!.id)}
                             >
                               Close follow-up
@@ -284,105 +286,112 @@ function ServerRenewalsView() {
                           <Button
                             type="button"
                             variant="secondary"
+                            size="sm"
                             onClick={() => {
-                              setSelectedMsId((prev) => {
-                                const next = prev === r.membershipId ? null : r.membershipId;
-                                if (next !== prev) {
-                                  setOutcome("contacted");
-                                  setNote("");
-                                  setFollowUpOn("");
-                                  setClosePreviousOpen(true);
-                                }
-                                return next;
-                              });
+                              setOutcome("contacted");
+                              setNote("");
+                              setFollowUpOn("");
+                              setClosePreviousOpen(true);
+                              setFormError(null);
+                              setFollowUpTarget(r);
                             }}
                           >
-                            {selectedMsId === r.membershipId ? "Hide form" : "Log follow-up"}
+                            Log follow-up
                           </Button>
-                          <Button asChild>
+                          <Button asChild variant="secondary" size="sm">
                             <Link href={`/members/${r.memberId}`}>Renew</Link>
                           </Button>
                         </div>
                       </td>
                     </tr>
-                    {selectedMsId === r.membershipId ? (
-                      <tr>
-                        <td
-                          colSpan={renView.hiddenColumns.includes("expiry") ? 4 : 5}
-                          className="bg-[var(--color-bg-subtle)]/60 px-5 py-4"
-                        >
-                          <form onSubmit={(e) => void handleLogFollowUp(e, r.membershipId)} className="grid gap-3 sm:grid-cols-4">
-                            <div>
-                              <label htmlFor={`fu-outcome-${r.membershipId}`} className="mb-1 block text-xs font-medium">
-                                Outcome
-                              </label>
-                              <select
-                                id={`fu-outcome-${r.membershipId}`}
-                                value={outcome}
-                                onChange={(e) => setOutcome(e.target.value)}
-                                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm"
-                              >
-                                <option value="contacted">Contacted</option>
-                                <option value="will_renew">Will renew</option>
-                                <option value="declined">Declined</option>
-                                <option value="no_response">No response</option>
-                              </select>
-                            </div>
-                            <div>
-                              <label htmlFor={`fu-date-${r.membershipId}`} className="mb-1 block text-xs font-medium">
-                                Follow-up date
-                              </label>
-                              <input
-                                id={`fu-date-${r.membershipId}`}
-                                type="date"
-                                value={followUpOn}
-                                onChange={(e) => setFollowUpOn(e.target.value)}
-                                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm"
-                              />
-                            </div>
-                            <div className="sm:col-span-2">
-                              <label htmlFor={`fu-note-${r.membershipId}`} className="mb-1 block text-xs font-medium">
-                                Note
-                              </label>
-                              <input
-                                id={`fu-note-${r.membershipId}`}
-                                value={note}
-                                onChange={(e) => setNote(e.target.value)}
-                                placeholder="Call outcome or renewal plan"
-                                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm"
-                              />
-                            </div>
-                            <div className="flex flex-wrap items-center justify-between gap-2 sm:col-span-4">
-                              <label className="inline-flex min-h-11 cursor-pointer items-center gap-2 text-xs">
-                                <input
-                                  type="checkbox"
-                                  checked={closePreviousOpen}
-                                  onChange={(e) => setClosePreviousOpen(e.target.checked)}
-                                  className="h-4 w-4"
-                                />
-                                <span>Close previous open follow-up automatically</span>
-                              </label>
-                              <Button type="submit">Save follow-up</Button>
-                            </div>
-                          </form>
-                        </td>
-                      </tr>
-                    ) : null}
-                  </React.Fragment>
                   );
                 })}
               </tbody>
             </table>
+          </TableRegion>
+          <div className="px-5 pb-4">
+            <ListFooter
+              shown={items.length}
+              hasMore={Boolean(nextCursor)}
+              loading={loadingMore}
+              onMore={() => void loadMore()}
+              label="Load more renewals"
+            />
           </div>
-          {nextCursor ? (
-            <div className="flex justify-center border-t border-[var(--color-border)] p-4">
-              <Button type="button" variant="secondary" size="sm" loading={loadingMore} onClick={() => void loadMore()}>
-                Load more renewals
-              </Button>
-            </div>
-          ) : null}
         </Card>
       )}
+
+      <FormSheet
+        open={Boolean(followUpTarget)}
+        onOpenChange={(open) => {
+          if (!open) setFollowUpTarget(null);
+        }}
+        title="Log follow-up"
+        description={followUpTarget ? `${followUpTarget.memberName} (${followUpTarget.memberCode})` : undefined}
+        error={formError}
+      >
+        <form onSubmit={(e) => void handleLogFollowUp(e)} className="space-y-4">
+          <div>
+            <label htmlFor="fu-outcome" className="mb-1 block text-xs font-medium">
+              Outcome
+            </label>
+            <select
+              id="fu-outcome"
+              value={outcome}
+              onChange={(e) => setOutcome(e.target.value)}
+              className="field w-full"
+            >
+              <option value="contacted">Contacted</option>
+              <option value="will_renew">Will renew</option>
+              <option value="declined">Declined</option>
+              <option value="no_response">No response</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="fu-date" className="mb-1 block text-xs font-medium">
+              Follow-up date
+            </label>
+            <input
+              id="fu-date"
+              type="date"
+              value={followUpOn}
+              onChange={(e) => setFollowUpOn(e.target.value)}
+              className="field w-full"
+            />
+          </div>
+          <div>
+            <label htmlFor="fu-note" className="mb-1 block text-xs font-medium">
+              Note
+            </label>
+            <input
+              id="fu-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="Call outcome or renewal plan"
+              className="field w-full"
+            />
+          </div>
+          <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              checked={closePreviousOpen}
+              onChange={(e) => setClosePreviousOpen(e.target.checked)}
+              className="h-4 w-4"
+            />
+            <span>Close previous open follow-up automatically</span>
+          </label>
+          <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--color-border)] pt-3">
+            <Button type="button" variant="secondary" onClick={() => setFollowUpTarget(null)}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={submitting}>
+              Save follow-up
+            </Button>
+          </div>
+        </form>
+      </FormSheet>
+
+      <Toast onClose={() => setToastMsg(null)}>{toastMsg}</Toast>
     </div>
   );
 }
@@ -393,91 +402,109 @@ function DemoRenewalsView() {
   const renView = prefs.views.renewals;
   const [manualWindowDays, setManualWindowDays] = useState<number | null>(null);
   const windowDays = manualWindowDays ?? (Number(renView.defaultFilter) || 14);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const due = state.memberships.filter((ms) => {
-    if (ms.status !== "active" && ms.status !== "expired") return false;
-    if (ms.cancelEffectiveDate) return false;
-    if (state.memberships.some((other) => other.previousMembershipId === ms.id)) return false;
-    const delta = diffDaysIso(ms.endDate, state.todayGymDay);
-    return delta >= -windowDays && delta <= windowDays;
-  });
+  const due = state.memberships
+    .filter((ms) => {
+      if (ms.status !== "active" && ms.status !== "expired") return false;
+      if (ms.cancelEffectiveDate) return false;
+      if (state.memberships.some((other) => other.previousMembershipId === ms.id)) return false;
+      const delta = diffDaysIso(ms.endDate, state.todayGymDay);
+      return delta >= -windowDays && delta <= windowDays;
+    })
+    .filter((ms) => {
+      const q = searchQuery.trim().toLowerCase();
+      if (!q) return true;
+      const member = state.members.find((m) => m.id === ms.memberId);
+      return member
+        ? `${member.firstName} ${member.lastName} ${member.memberCode}`.toLowerCase().includes(q)
+        : false;
+    });
+
+  const { rows: visibleDue, footer } = useShownRows(due, Math.max(1, renView.pageSize));
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <PageHeader
         title="Renewals"
         subtitle={`A daily follow-up queue for expired and expiring enrolments (+/- ${windowDays}-day window).`}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <ViewCustomizer
-              sectionKey="renewals"
-              title="Renewals"
-              columns={[
-                { id: "memberCode", label: "Student code" },
-                { id: "expiry", label: "Expiry date" },
-              ]}
-              filterOptions={[
-                { value: "7", label: "+/- 7 days window" },
-                { value: "14", label: "+/- 14 days window" },
-                { value: "30", label: "+/- 30 days window" },
-              ]}
-              onApplyFilter={(f) => setManualWindowDays(Number(f) || 14)}
-            />
-            <label className="flex items-center gap-2 text-xs font-medium text-[var(--color-text-secondary)]">
-              <span>Window</span>
-              <select
-                value={windowDays}
-                onChange={(e) => setManualWindowDays(Number(e.target.value))}
-                className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-primary)]"
-              >
-                <option value={7}>+/- 7 days</option>
-                <option value={14}>+/- 14 days</option>
-                <option value={30}>+/- 30 days</option>
-              </select>
-            </label>
-          </div>
+          <ViewCustomizer
+            sectionKey="renewals"
+            title="Renewals"
+            columns={[
+              { id: "memberCode", label: "Student code" },
+              { id: "expiry", label: "Expiry date" },
+            ]}
+            filterOptions={[
+              { value: "7", label: "+/- 7 days window" },
+              { value: "14", label: "+/- 14 days window" },
+              { value: "30", label: "+/- 30 days window" },
+            ]}
+            onApplyFilter={(f) => setManualWindowDays(Number(f) || 14)}
+          />
         }
       />
 
-      {feedback ? (
-        <p role="status" className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3 text-sm">
-          {feedback}
-        </p>
-      ) : null}
+      <FilterBar
+        active={Boolean(searchQuery.trim() || windowDays !== 14)}
+        onClear={() => {
+          setSearchQuery("");
+          setManualWindowDays(14);
+        }}
+      >
+        <SearchField
+          label="Search renewals by student"
+          placeholder="Search student name or code…"
+          value={searchQuery}
+          onChange={setSearchQuery}
+        />
+        <FilterSelect
+          label="Window"
+          value={String(windowDays)}
+          neutral="14"
+          onChange={(v) => setManualWindowDays(Number(v) || 14)}
+        >
+          <option value="7">+/- 7 days</option>
+          <option value="14">+/- 14 days</option>
+          <option value="30">+/- 30 days</option>
+        </FilterSelect>
+      </FilterBar>
+
+      <Notice tone="error">{errorMsg}</Notice>
 
       {due.length === 0 ? (
-        <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No renewals currently due.</p>
-        </Card>
+        <EmptyState
+          icon={RefreshCw}
+          title="No renewals currently due."
+          description="Try widening the window or clearing your search."
+        />
       ) : (
-        <Card className="p-0">
-          <div tabIndex={0} role="region" aria-label="Renewals due table" className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+        <Card className="space-y-3 p-0">
+          <TableRegion label="Renewals due table">
+            <table className="data-table data-table-flush rounds-top">
               <thead>
-                <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                  <th className="px-5 py-3 font-medium">Student</th>
-                  <th className="px-4 py-3 font-medium">Enrolment</th>
-                  {!renView.hiddenColumns.includes("expiry") ? (
-                    <th className="px-4 py-3 font-medium">Expiry</th>
-                  ) : null}
-                  <th className="px-4 py-3 font-medium">Status</th>
-                  <th className="px-5 py-3 text-right font-medium">Actions</th>
+                <tr>
+                  <th>Student</th>
+                  <th className="cell-wide">Enrolment</th>
+                  {!renView.hiddenColumns.includes("expiry") ? <th>Expiry</th> : null}
+                  <th>Status</th>
+                  <th className="text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
-                {due.slice(0, renView.pageSize).map((ms) => {
+              <tbody>
+                {visibleDue.map((ms) => {
                   const member = state.members.find((m) => m.id === ms.memberId);
                   const name = member ? `${member.firstName} ${member.lastName}` : ms.memberId;
                   const plan = state.plans.find((p) => p.versions.some((v) => v.id === ms.planVersionId));
-                  const cellPad = renView.density === "compact" ? "py-2" : "py-3.5";
+                  const cellPad = renView.density === "compact" ? "!py-2" : "!py-3.5";
                   return (
-                    <tr key={ms.id} className="hover:bg-[var(--color-bg-subtle)]/40">
-                      <td className={cn("px-5", cellPad)}>
+                    <tr key={ms.id} className="stack-row">
+                      <td className={cn("cell-lead", cellPad)}>
                         <div className="flex items-center gap-3">
-                          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent-soft)] text-xs font-bold text-[var(--color-accent-text)]">
-                            {getInitials(name)}
-                          </span>
+                          <Avatar name={name} />
                           <div>
                             <Link href={`/members/${ms.memberId}`} className="font-semibold text-[var(--color-text-primary)] hover:text-[var(--color-accent-text)] hover:underline">
                               {name}
@@ -490,28 +517,33 @@ function DemoRenewalsView() {
                           </div>
                         </div>
                       </td>
-                      <td className={cn("px-4 text-xs font-medium text-[var(--color-text-primary)]", cellPad)}>
+                      <td className={cn("cell-detail text-xs font-medium text-[var(--color-text-primary)]", cellPad)}>
                         {plan?.name ?? "Plan"}
                       </td>
                       {!renView.hiddenColumns.includes("expiry") ? (
-                        <td className={cn("tabular-nums px-4 text-xs text-[var(--color-text-primary)]", cellPad)}>
+                        <td className={cn("cell-figure tabular-nums text-xs text-[var(--color-text-primary)]", cellPad)}>
                           {ms.endDate}
                         </td>
                       ) : null}
-                      <td className={cn("px-4", cellPad)}>
-                        <StatusBadge tone={ms.status === "active" ? "active" : "warning"} label={ms.status} />
+                      <td className={cn("cell-state", cellPad)}>
+                        <StatusBadge tone={ms.status === "active" ? "active" : "warning"} label={formatStatusLabel(ms.status)} />
                       </td>
-                      <td className={cn("px-5 text-right", cellPad)}>
+                      <td className={cn("cell-action text-right", cellPad)}>
                         <Button
                           type="button"
+                          variant="secondary"
+                          size="sm"
                           onClick={() => {
+                            setErrorMsg(null);
                             const targetVersion = plan?.currentVersionId ?? ms.planVersionId;
                             const res = renewMembership({ membershipId: ms.id, planVersionId: targetVersion });
-                            setFeedback(
-                              res.ok && res.data
-                                ? `Renewed ${member?.firstName ?? ""} — invoice ${res.data.invoice.number} (${formatMoneyMinor(res.data.invoice.totalMinor, res.data.invoice.currency)}, open in Billing).`
-                                : res.error ?? "Renewal failed.",
-                            );
+                            if (res.ok && res.data) {
+                              setToastMsg(
+                                `Renewed ${member?.firstName ?? ""} — invoice ${res.data.invoice.number} (${formatMoneyMinor(res.data.invoice.totalMinor, res.data.invoice.currency)}, open in Billing).`,
+                              );
+                            } else {
+                              setErrorMsg(res.error ?? "Renewal failed.");
+                            }
                           }}
                         >
                           Renew now
@@ -522,9 +554,14 @@ function DemoRenewalsView() {
                 })}
               </tbody>
             </table>
+          </TableRegion>
+          <div className="px-5 pb-4">
+            <ListFooter {...footer} label="Show more renewals" />
           </div>
         </Card>
       )}
+
+      <Toast onClose={() => setToastMsg(null)}>{toastMsg}</Toast>
     </div>
   );
 }

@@ -4,7 +4,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Toast } from "@/components/ui/toast";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
 
@@ -28,7 +31,7 @@ export default function ReconciliationAdminPage() {
   const [runningCheck, setRunningCheck] = useState(false);
   const [resolvingSubmit, setResolvingSubmit] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (demo || !authenticated) return;
@@ -59,14 +62,13 @@ export default function ReconciliationAdminPage() {
   const handleRunCheck = async () => {
     if (runningCheck) return;
     setError(null);
-    setFeedback(null);
     setRunningCheck(true);
     try {
       const { data } = await apiFetch<{ detectedCount: number }>("/api/v1/admin/reconciliation-incidents/run", {
         method: "POST",
         body: {},
       });
-      setFeedback(`Reconciliation scan complete (${data.detectedCount} new incident(s) detected).`);
+      setToast(`Reconciliation scan complete (${data.detectedCount} new incident(s) detected).`);
       await load();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to run reconciliation check.");
@@ -79,7 +81,6 @@ export default function ReconciliationAdminPage() {
     e.preventDefault();
     if (resolvingSubmit) return;
     setError(null);
-    setFeedback(null);
     setResolvingSubmit(true);
     try {
       await apiFetch(`/api/v1/admin/reconciliation-incidents/${id}/resolve`, {
@@ -88,7 +89,7 @@ export default function ReconciliationAdminPage() {
       });
       setResolvingId(null);
       setResolutionNote("");
-      setFeedback("Incident resolved.");
+      setToast("Incident resolved.");
       await load();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to resolve incident.");
@@ -121,20 +122,15 @@ export default function ReconciliationAdminPage() {
         }
       />
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
 
       {items.length === 0 ? (
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No reconciliation incidents recorded.</p>
+          <EmptyState
+            title="No reconciliation incidents"
+            description="No ledger or stock invariant mismatches recorded."
+          />
         </Card>
       ) : (
         <div className="space-y-3">
@@ -198,7 +194,7 @@ export default function ReconciliationAdminPage() {
                     value={resolutionNote}
                     onChange={(e) => setResolutionNote(e.target.value)}
                     placeholder="Document corrective action or adjustment reference"
-                    className="min-h-11 min-w-0 flex-1 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                    className="field min-w-0 flex-1"
                   />
                   <Button type="submit" disabled={resolvingSubmit}>
                     {resolvingSubmit ? "Resolving…" : "Confirm resolve"}

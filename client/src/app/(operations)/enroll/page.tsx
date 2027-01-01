@@ -6,6 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines } from "@/components/ui/skeleton";
 import { useDemoStore } from "@/demo/demo-store";
 import { addDaysIso, formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
@@ -113,9 +115,7 @@ function ServerEnrollContent() {
         <Card className="xl:col-span-8">
           <form onSubmit={handleSubmit} className="space-y-5">
           {loadError ? (
-            <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
-              {loadError}
-            </p>
+            <Notice tone="error" className="text-xs font-medium">{loadError}</Notice>
           ) : plansLoaded && plans.length === 0 ? (
             <div
               role="status"
@@ -133,7 +133,7 @@ function ServerEnrollContent() {
                     href="/plans"
                     className="inline-flex min-h-9 items-center rounded-lg bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-accent-ink)]"
                   >
-                    Create plan →
+                    Create plan
                   </Link>
                 ) : (
                   <span className="text-xs font-medium text-[var(--color-warning-text)]">
@@ -162,7 +162,7 @@ function ServerEnrollContent() {
                 required
                 value={planVersionId}
                 onChange={(e) => setPlanVersionId(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
+                className="field w-full"
               >
                 {plans.length === 0 ? (
                   <option value="">
@@ -191,7 +191,7 @@ function ServerEnrollContent() {
                 required
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
+                className="field w-full"
               />
             </div>
           </div>
@@ -204,7 +204,7 @@ function ServerEnrollContent() {
               id="enr-trainer"
               value={trainerId}
               onChange={(e) => setTrainerId(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
+              className="field w-full"
             >
               <option value="">No instructor</option>
               {trainers.map((t) => (
@@ -215,11 +215,7 @@ function ServerEnrollContent() {
             </select>
           </div>
 
-          {error ? (
-            <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">
-              {error}
-            </p>
-          ) : null}
+          <Notice tone="error" className="p-2.5 text-xs font-medium">{error}</Notice>
 
           <Button type="submit" disabled={submitting || !planVersionId} className="w-full">
             {submitting ? "Enrolling..." : "Confirm enrolment & create invoice"}
@@ -318,7 +314,7 @@ function DemoEnrollContent() {
                     href="/plans"
                     className="inline-flex min-h-9 items-center rounded-lg bg-[var(--color-accent)] px-3 text-xs font-semibold text-[var(--color-accent-ink)]"
                   >
-                    Create plan →
+                    Create plan
                   </Link>
                 ) : (
                   <span className="text-xs font-medium text-[var(--color-warning-text)]">
@@ -382,7 +378,7 @@ function DemoEnrollContent() {
                 required
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 text-sm"
+                className="field"
               />
             </div>
           </div>
@@ -395,7 +391,7 @@ function DemoEnrollContent() {
               id="enr-trainer"
               value={trainerId}
               onChange={(e) => setTrainerId(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
+              className="field bg-[var(--color-bg-subtle)]"
             >
               <option value="">No instructor</option>
               {state.trainers
@@ -408,11 +404,7 @@ function DemoEnrollContent() {
             </select>
           </div>
 
-          {error ? (
-            <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">
-              {error}
-            </p>
-          ) : null}
+          <Notice tone="error" className="p-2.5 text-xs font-medium">{error}</Notice>
 
           <Button type="submit" disabled={!planVersionId} className="w-full">
             Confirm enrolment &amp; create invoice
@@ -470,7 +462,7 @@ function EnrollRoute() {
 
 export default function EnrollPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--color-text-secondary)]">Loading enrolment...</p>}>
+    <Suspense fallback={<SkeletonLines label="Loading enrolment" lines={6} />}>
       <EnrollRoute />
     </Suspense>
   );

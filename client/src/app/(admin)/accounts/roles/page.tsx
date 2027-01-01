@@ -6,6 +6,10 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonRows } from "@/components/ui/skeleton";
+import { Toast } from "@/components/ui/toast";
 import { BASE_ROLES, RoleEditor, type RoleDraft, type StaffRole } from "@/components/accounts/role-editor";
 import { demoStaffRoles } from "@/demo/staff-roles";
 import { useDemoStore } from "@/demo/demo-store";
@@ -98,17 +102,20 @@ export default function RolesPage() {
         <Card><p className="text-sm text-[var(--color-text-secondary)]">Only a Super admin can change staff roles.</p></Card>
       ) : (
         <>
-          {notice ? <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm">{notice}</p> : null}
-          {error && !draft ? <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
+          <Toast onClose={() => setNotice(null)}>{notice}</Toast>
+          {!draft ? <Notice tone="error">{error}</Notice> : null}
           {draft ? (
             <RoleEditor key={draft.id ?? "new"} initial={draft} saving={saving} error={error} onSave={(next) => void save(next)} onCancel={() => setDraft(null)} />
           ) : (
             <>
               <Card className="space-y-1">
                 <CardTitle>Your roles</CardTitle>
-                {roles === null && !error ? <p className="py-3 text-sm text-[var(--color-text-secondary)]">Loading…</p> : null}
+                {roles === null && !error ? <SkeletonRows label="Loading roles" rows={3} /> : null}
                 {roles?.length === 0 ? (
-                  <p className="py-3 text-sm text-[var(--color-text-secondary)]">No custom roles yet. Make one for an accountant, a second front desk, or an assistant instructor.</p>
+                  <EmptyState
+                    title="No custom roles yet"
+                    description="Make one for an accountant, a second front desk, or an assistant instructor."
+                  />
                 ) : null}
                 <ul className="divide-y divide-[var(--color-border)]">
                   {roles?.map((role) => (

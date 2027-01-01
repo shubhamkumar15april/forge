@@ -3,7 +3,9 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
 import { PickOrType } from "@/components/ui/pick-or-type";
+import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import { useSession } from "@/lib/auth/session-context";
 import {
   formatWeekdays, SUGGESTED_LEVELS, SUGGESTED_STYLES, useDanceApi, WEEKDAYS,
@@ -292,7 +294,7 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
                 newFieldLabel="Studio or room name" maxLength={120} placeholder="e.g. Studio A" className={inputClass} />
             </div>
             <label><span className={labelClass}>Most students allowed</span>
-              <input type="number" min={1} max={500} required value={capacity} onChange={(e) => setCapacity(e.currentTarget.valueAsNumber || 1)} className={inputClass} />
+              <WholeNumberInput required value={String(capacity)} onValueChange={(v) => setCapacity(v === "" ? 1 : Math.max(1, Math.min(500, Number(v))))} unit="seats" className={inputClass} />
             </label>
           </div>
         </Section>
@@ -332,7 +334,7 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
           </p>
         </Section>
 
-        {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
+        <Notice tone="error">{error}</Notice>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" loading={busy}>{batch ? "Save changes" : "Create batch"}</Button>
           <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>

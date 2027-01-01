@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { defaultSettings, readPersonal, type AppContent, type AppPersonal } from "@/lib/student-app/config";
-import { buildFeed, unreadCount } from "../../../student-app/src/lib/feed";
+import { buildFeed, unreadCount } from "../../student-app/src/lib/feed";
 
 const now = Date.parse("2026-12-23T06:00:00Z");
 const item = { body: null, imageRef: null, background: "brand", link: null, endsAt: null, updatedAt: "2026-12-10T06:00:00Z" };

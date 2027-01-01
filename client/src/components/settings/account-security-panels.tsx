@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -170,11 +171,7 @@ export function AccountSecurityPanels() {
               </p>
             )}
 
-            {mfaError ? (
-              <p role="alert" className="rounded-md border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs text-[var(--color-danger-text)]">
-                {mfaError}
-              </p>
-            ) : null}
+            <Notice tone="error">{mfaError}</Notice>
 
             {!mfaStatus?.mfaEnabled && !mfaSecret ? (
               <Button type="button" onClick={() => void handleSetupMfa()}>
@@ -202,7 +199,7 @@ export function AccountSecurityPanels() {
                     value={totpCode}
                     onChange={(e) => setTotpCode(e.target.value)}
                     placeholder="123456"
-                    className="min-h-11 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 font-mono text-sm text-[var(--color-text-primary)]"
+                    className="field bg-[var(--color-bg-subtle)] font-mono"
                   />
                 </div>
                 <Button type="submit">Verify &amp; activate MFA</Button>
@@ -240,7 +237,7 @@ export function AccountSecurityPanels() {
               required
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+              className="field"
             />
           </div>
           <div>
@@ -254,20 +251,12 @@ export function AccountSecurityPanels() {
               minLength={12}
               value={newPassword}
               onChange={(e) => setNewPassword(e.target.value)}
-              className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+              className="field"
             />
           </div>
 
-          {error ? (
-            <p role="alert" className="rounded-md border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs text-[var(--color-danger-text)]">
-              {error}
-            </p>
-          ) : null}
-          {success ? (
-            <p role="status" className="rounded-md border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-xs text-[var(--color-success-text)]">
-              {success}
-            </p>
-          ) : null}
+          <Notice tone="error">{error}</Notice>
+          <Notice tone="success">{success}</Notice>
 
           <Button type="submit" disabled={submitting}>
             {submitting ? "Updating..." : "Update password"}

@@ -3,7 +3,12 @@
 import React, { use, useEffect, useState } from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
+import { Avatar } from "@/components/ui/avatar";
 import { Card, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines } from "@/components/ui/skeleton";
+import { SummaryCard } from "@/components/ui/summary-card";
 import { useDemoStore } from "@/demo/demo-store";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -75,13 +80,9 @@ function ServerTrainerDetailView({ id }: { id: string }) {
       <div className="space-y-4">
         <PageHeader title="Instructor" backHref="/trainers" backLabel="Instructors" />
         {loadError ? (
-          <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-            {loadError}
-          </p>
+          <Notice tone="error">{loadError}</Notice>
         ) : (
-          <Card>
-            <p className="text-sm text-[var(--color-text-secondary)]">Loading instructor details...</p>
-          </Card>
+          <SkeletonLines label="Loading instructor details" />
         )}
       </div>
     );
@@ -96,30 +97,37 @@ function ServerTrainerDetailView({ id }: { id: string }) {
         backLabel="Instructors"
       />
 
+      <div className="stat-strip grid-cols-1 sm:grid-cols-3">
+        <SummaryCard label="Availability windows" value={availability.length} />
+        <SummaryCard label="Assigned students" value={assignedMembers.length} />
+        <SummaryCard label="Scheduled classes" value={classes.length} />
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card>
+        <Card className="space-y-3">
           <CardTitle>Availability windows</CardTitle>
           {availability.length === 0 ? (
-            <p className="mt-2 text-xs text-[var(--color-text-secondary)]">No recurring availability slots published.</p>
+            <EmptyState title="No availability published" description="No recurring availability slots published." />
           ) : (
-            <ul className="mt-3 space-y-2 text-xs">
+            <ul className="space-y-2 text-xs">
               {availability.map((av) => (
-                <li key={av.id} className="tabular-nums rounded bg-[var(--color-bg-subtle)] p-2">
-                  {new Date(av.startsAt).toLocaleString()} → {new Date(av.endsAt).toLocaleString()}
+                <li key={av.id} className="tabular-nums rounded-xl bg-[var(--color-bg-subtle)] p-2.5">
+                  {new Date(av.startsAt).toLocaleString()} – {new Date(av.endsAt).toLocaleString()}
                 </li>
               ))}
             </ul>
           )}
         </Card>
 
-        <Card>
+        <Card className="space-y-3">
           <CardTitle>Assigned students ({assignedMembers.length})</CardTitle>
           {assignedMembers.length === 0 ? (
-            <p className="mt-2 text-xs text-[var(--color-text-secondary)]">No students currently assigned.</p>
+            <EmptyState title="No students assigned" />
           ) : (
-            <ul className="mt-3 space-y-2 text-sm">
+            <ul className="space-y-2 text-sm">
               {assignedMembers.map((m) => (
-                <li key={m.id}>
+                <li key={m.id} className="flex items-center gap-2.5">
+                  <Avatar name={m.displayName} />
                   <Link href={`/members/${m.id}`} className="text-[var(--color-accent-text)] hover:underline">
                     {m.displayName} ({m.memberCode})
                   </Link>
@@ -129,18 +137,22 @@ function ServerTrainerDetailView({ id }: { id: string }) {
           )}
         </Card>
 
-        <Card>
+        <Card className="space-y-3">
           <CardTitle>Scheduled classes ({classes.length})</CardTitle>
-          <ul className="mt-3 space-y-2 text-sm">
-            {classes.map((c) => (
-              <li key={c.id}>
-                <Link href={`/classes/${c.id}`} className="text-[var(--color-accent)] hover:underline">
-                  {c.name}
-                </Link>
-                <p className="tabular-nums text-xs text-[var(--color-text-secondary)]">{c.startsAt}</p>
-              </li>
-            ))}
-          </ul>
+          {classes.length === 0 ? (
+            <EmptyState title="No classes scheduled" />
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {classes.map((c) => (
+                <li key={c.id} className="border-b border-[var(--color-border)] pb-2 last:border-b-0">
+                  <Link href={`/classes/${c.id}`} className="font-medium text-[var(--color-accent-text)] hover:underline">
+                    {c.name}
+                  </Link>
+                  <p className="tabular-nums text-xs text-[var(--color-text-secondary)]">{c.startsAt}</p>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       </div>
     </div>
@@ -171,45 +183,64 @@ function DemoTrainerDetailView({ id }: { id: string }) {
         backLabel="Instructors"
       />
 
+      <div className="stat-strip grid-cols-1 sm:grid-cols-3">
+        <SummaryCard label="Availability windows" value={trainer.availability.length} />
+        <SummaryCard label="Assigned students" value={assigned.length} />
+        <SummaryCard label="Scheduled classes" value={classes.length} />
+      </div>
+
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card>
+        <Card className="space-y-3">
           <CardTitle>Availability windows</CardTitle>
-          <ul className="mt-3 space-y-2 text-xs">
-            {trainer.availability.map((av) => (
-              <li key={av.id} className="tabular-nums rounded bg-[var(--color-bg-subtle)] p-2">
-                {av.startsAt} → {av.endsAt}
-              </li>
-            ))}
-          </ul>
-        </Card>
-
-        <Card>
-          <CardTitle>Assigned students ({assigned.length})</CardTitle>
-          <ul className="mt-3 space-y-2 text-sm">
-            {assigned.map((m) =>
-              m ? (
-                <li key={m.id}>
-                  <Link href={`/members/${m.id}`} className="text-[var(--color-accent)] hover:underline">
-                    {m.firstName} {m.lastName} ({m.memberCode})
-                  </Link>
+          {trainer.availability.length === 0 ? (
+            <EmptyState title="No availability published" />
+          ) : (
+            <ul className="space-y-2 text-xs">
+              {trainer.availability.map((av) => (
+                <li key={av.id} className="tabular-nums rounded-xl bg-[var(--color-bg-subtle)] p-2.5">
+                  {av.startsAt} – {av.endsAt}
                 </li>
-              ) : null,
-            )}
-          </ul>
+              ))}
+            </ul>
+          )}
         </Card>
 
-        <Card>
+        <Card className="space-y-3">
+          <CardTitle>Assigned students ({assigned.length})</CardTitle>
+          {assigned.length === 0 ? (
+            <EmptyState title="No students assigned" />
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {assigned.map((m) =>
+                m ? (
+                  <li key={m.id} className="flex items-center gap-2.5">
+                    <Avatar name={`${m.firstName} ${m.lastName}`} />
+                    <Link href={`/members/${m.id}`} className="text-[var(--color-accent-text)] hover:underline">
+                      {m.firstName} {m.lastName} ({m.memberCode})
+                    </Link>
+                  </li>
+                ) : null,
+              )}
+            </ul>
+          )}
+        </Card>
+
+        <Card className="space-y-3">
           <CardTitle>Scheduled classes ({classes.length})</CardTitle>
-          <ul className="mt-3 space-y-2 text-sm">
-            {classes.map((c) => (
-              <li key={c.id}>
-                <Link href={`/classes/${c.id}`} className="text-[var(--color-accent)] hover:underline">
-                  {c.name}
-                </Link>
-                <p className="tabular-nums text-xs text-[var(--color-text-secondary)]">{c.startsAt}</p>
-              </li>
-            ))}
-          </ul>
+          {classes.length === 0 ? (
+            <EmptyState title="No classes scheduled" />
+          ) : (
+            <ul className="space-y-2 text-sm">
+              {classes.map((c) => (
+                <li key={c.id} className="border-b border-[var(--color-border)] pb-2 last:border-b-0">
+                  <Link href={`/classes/${c.id}`} className="font-medium text-[var(--color-accent-text)] hover:underline">
+                    {c.name}
+                  </Link>
+                  <p className="tabular-nums text-xs text-[var(--color-text-secondary)]">{c.startsAt}</p>
+                </li>
+              ))}
+            </ul>
+          )}
         </Card>
       </div>
     </div>

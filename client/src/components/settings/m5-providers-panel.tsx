@@ -4,6 +4,8 @@ import React, { useEffect, useState } from "react";
 import { FileSpreadsheet, MailCheck, Send } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
@@ -170,20 +172,12 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
 
   return (
     <div className="space-y-4">
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-xs text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
+      <Notice tone="success">{feedback}</Notice>
 
       {loading ? (
         <Card>
-          <div className="h-24 animate-pulse rounded-xl bg-[var(--color-bg-subtle)]" />
+          <SkeletonLines label="Loading providers" lines={3} />
         </Card>
       ) : (
         <>

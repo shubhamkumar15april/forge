@@ -13,6 +13,7 @@ import { useDemoStore } from "@/demo/demo-store";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
 import { diffDaysIso, formatMoneyMinor } from "@/lib/format";
+import { paymentMethodLabel } from "@/lib/payments";
 import { can } from "@/lib/access/permissions";
 
 interface OverviewApiResponse {
@@ -609,7 +610,7 @@ function DemoOverviewView() {
       id: p.id,
       timeAgo: formatRelativeMinutes(p.receivedAt, nowMs),
       title: `${formatMoneyMinor(p.amountMinor, state.branch.currency)} payment received`,
-      detail: `Method: ${p.method}`,
+      detail: `Method: ${paymentMethodLabel(p.method)}`,
       href: "/billing",
     })),
   ];

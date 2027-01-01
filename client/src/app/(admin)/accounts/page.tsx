@@ -6,10 +6,21 @@ import { RoleAssignment } from "@/components/accounts/role-assignment";
 import { roleLabel } from "@/lib/wording";
 import { ACCESS_SECTIONS, ACCESS_SECTION_KEYS } from "@/lib/access/sections";
 import { PageHeader } from "@/components/layout/page-header";
+import { Avatar } from "@/components/ui/avatar";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { EmptyState, NoMatches } from "@/components/ui/empty-state";
+import { FilterBar, SearchField } from "@/components/ui/filter-bar";
+import { FormSheet } from "@/components/ui/form-sheet";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { TableRegion } from "@/components/ui/table-region";
+import { Toast } from "@/components/ui/toast";
+import { Plus } from "lucide-react";
 import { MemberCombobox } from "@/components/members/member-combobox";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -80,6 +91,9 @@ export default function AccountsPage() {
     | null
   >(null);
   const [error, setError] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createError, setCreateError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   const branchNameById = React.useMemo(
     () => new Map(branches.map((b) => [b.id, b.name])),
@@ -144,7 +158,7 @@ export default function AccountsPage() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (submittingCreate) return;
-    setError(null);
+    setCreateError(null);
     setRevealedPassword(null);
     setSubmittingCreate(true);
     try {
@@ -166,9 +180,11 @@ export default function AccountsPage() {
       setDisplayName("");
       setStudentId("");
       setCreateBranchIds([]);
+      setCreateOpen(false);
+      setToast("Account created. Copy the temporary password shown above.");
       await loadUsers();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to create account.");
+      setCreateError(err instanceof ApiProblemError ? err.message : "Failed to create account.");
     } finally {
       setSubmittingCreate(false);
     }
@@ -329,8 +345,8 @@ export default function AccountsPage() {
   const showActions = !accView.hiddenColumns.includes("actions");
   const cellPad = accView.density === "compact" ? "py-1.5" : "py-2.5";
   const displayedUsers = users;
-  const colSpanCount =
-    1 + (showRole ? 1 : 0) + (showBranches ? 1 : 0) + (showStatus ? 1 : 0) + (showActions ? 1 : 0);
+
+  const filtersActive = Boolean(searchQuery.trim());
 
   return (
     <div className="space-y-6">
@@ -339,11 +355,36 @@ export default function AccountsPage() {
         subtitle="Create logins for staff and students, manage roles, and sign people out"
         actions={
           <div className="flex flex-wrap items-center gap-2">
-          {currentUser?.role === "owner" ? (
-            <Button asChild variant="secondary" size="sm">
-              <Link href="/accounts/roles">Staff roles</Link>
+            {currentUser?.role === "owner" ? (
+              <Button asChild variant="secondary" size="sm">
+                <Link href="/accounts/roles">Staff roles</Link>
+              </Button>
+            ) : null}
+            <Button type="button" onClick={() => { setCreateError(null); setCreateOpen(true); }}>
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Create login</span>
             </Button>
-          ) : null}
+          </div>
+        }
+      />
+
+      {revealedPassword ? (
+        <div role="status" className="rounded-lg border border-[var(--color-info)]/40 bg-[var(--color-info-bg)] p-4 text-sm text-[var(--color-info-text)]">
+          <p className="font-semibold">One-time temporary password ({revealedPassword.label})</p>
+          <p className="mt-1 font-mono text-base font-bold text-[var(--color-text-primary)]">{revealedPassword.password}</p>
+          <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
+            Share securely once. The user must change it immediately upon sign-in.
+          </p>
+        </div>
+      ) : null}
+
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
+
+      <FilterBar
+        active={filtersActive}
+        onClear={() => setSearchQuery("")}
+        view={
           <ViewCustomizer
             sectionKey="accounts"
             title="Staff Accounts"
@@ -363,316 +404,307 @@ export default function AccountsPage() {
             }
             onApplyFilter={(val) => setScopeOverride(val === "all")}
           />
-          </div>
         }
-      />
+      >
+        <SearchField
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search name or email…"
+          label="Search accounts by name or email"
+        />
+        {currentUser?.role === "owner" && branches.length > 1 ? (
+          <SegmentedControl
+            label="Account scope"
+            value={scopeAll ? "all" : "branch"}
+            onChange={(next) => setScopeOverride(next === "all")}
+            options={[
+              { value: "branch", label: "Current branch" },
+              { value: "all", label: "All branches" },
+            ]}
+          />
+        ) : null}
+      </FilterBar>
 
-      {revealedPassword ? (
-        <div role="status" className="rounded-lg border border-[var(--color-info)]/40 bg-[var(--color-info-bg)] p-4 text-sm text-[var(--color-info-text)]">
-          <p className="font-semibold">One-time temporary password ({revealedPassword.label})</p>
-          <p className="mt-1 font-mono text-base font-bold text-[var(--color-text-primary)]">{revealedPassword.password}</p>
-          <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
-            Share securely once. The user must change it immediately upon sign-in.
-          </p>
+      <Card className="space-y-4">
+        <div>
+          <CardTitle>{scopeAll ? "All organization users" : "Branch users"}</CardTitle>
+          <p className="text-xs text-[var(--color-text-secondary)]">Showing {users.length} account(s)</p>
         </div>
-      ) : null}
-
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card>
-          <CardTitle className="mb-3">Create account</CardTitle>
-          <form onSubmit={handleCreate} className="space-y-3">
-            <div>
-              <label htmlFor="acc-role" className="mb-1 block text-xs font-medium">
-                Role
-              </label>
-              <select
-                id="acc-role"
-                value={role}
-                onChange={(e) => setRole(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              >
-                {currentUser?.role === "owner" ? <option value="owner">{roleLabel("owner")}</option> : null}
-                {currentUser?.role === "owner" ? <option value="manager">{roleLabel("manager")}</option> : null}
-                <option value="reception">{roleLabel("reception")}</option>
-                <option value="trainer">{roleLabel("trainer")}</option>
-                <option value="member">{roleLabel("member")}</option>
-              </select>
-            </div>
-            {role === "member" ? (
-              <MemberCombobox
-                id="acc-student"
-                label="Student (required)"
-                required
-                value={studentId}
-                onChange={handlePickStudent}
-                helperText="Pick who this login is for. Add the student on the Students page first if they are not listed."
-              />
-            ) : null}
-            <div>
-              <label htmlFor="acc-name" className="mb-1 block text-xs font-medium">
-                Display name (required)
-              </label>
-              <input
-                id="acc-name"
-                required
-                value={displayName}
-                onChange={(e) => setDisplayName(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label htmlFor="acc-email" className="mb-1 block text-xs font-medium">
-                Email (required)
-              </label>
-              <input
-                id="acc-email"
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-              />
-            </div>
-            {currentUser?.role === "owner" && branches.length > 0 && role !== "member" ? (
-              <div>
-                <p className="mb-1.5 text-xs font-medium">Branch access</p>
-                <div className="space-y-1.5 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5">
-                  {branches.map((b) => {
-                    const effectiveIds = createBranchIds.length > 0 ? createBranchIds : (branchId ? [branchId] : []);
-                    const checked = effectiveIds.includes(b.id);
-                    const isLastSelected = checked && effectiveIds.length === 1;
-                    return (
-                      <label key={b.id} className="flex cursor-pointer items-center gap-2 text-xs">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          disabled={isLastSelected}
-                          onChange={(e) => {
-                            const base = createBranchIds.length > 0 ? createBranchIds : (branchId ? [branchId] : []);
-                            if (e.target.checked) {
-                              setCreateBranchIds(Array.from(new Set([...base, b.id])));
-                            } else {
-                              const next = base.filter((id) => id !== b.id);
-                              if (next.length > 0) setCreateBranchIds(next);
-                            }
-                          }}
-                        />
-                        <span>{b.name}</span>
-                        {isLastSelected ? (
-                          <span className="text-[10px] text-[var(--color-text-secondary)]">(at least 1 required)</span>
-                        ) : null}
-                      </label>
-                    );
-                  })}
-                </div>
-              </div>
-            ) : null}
-            <Button type="submit" loading={submittingCreate} className="w-full">
-              Create login
-            </Button>
-          </form>
-        </Card>
-
-        <Card className="lg:col-span-2">
-          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <CardTitle>{scopeAll ? "All organization users" : "Branch users"}</CardTitle>
-              <p className="text-xs text-[var(--color-text-secondary)]">Showing {users.length} account(s)</p>
-            </div>
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                type="text"
-                aria-label="Search accounts by name or email"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search name or email…"
-                className="min-h-10 w-48 rounded-lg border border-[var(--color-border)] px-3 text-xs"
-              />
-              {currentUser?.role === "owner" && branches.length > 1 ? (
-                <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-0.5 text-xs">
-                  <button
-                    type="button"
-                    onClick={() => setScopeOverride(false)}
-                    className={`rounded-md px-2.5 py-1 font-medium ${!scopeAll ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "text-[var(--color-text-secondary)]"}`}
-                  >
-                    Current branch
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setScopeOverride(true)}
-                    className={`rounded-md px-2.5 py-1 font-medium ${scopeAll ? "bg-[var(--color-accent)] text-[var(--color-accent-ink)]" : "text-[var(--color-text-secondary)]"}`}
-                  >
-                    All branches
-                  </button>
-                </div>
-              ) : null}
-            </div>
-          </div>
-          <div tabIndex={0} role="region" aria-label="Staff accounts table" className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
+        {displayedUsers.length === 0 ? (
+          <NoMatches
+            what="accounts"
+            active={filtersActive}
+            onClear={() => setSearchQuery("")}
+            empty="No staff or student accounts found"
+            more={Boolean(nextCursor)}
+          />
+        ) : (
+          <TableRegion label="Staff accounts table">
+            <table className="data-table w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                  <th className="py-2 pr-3">User</th>
-                  {showRole ? <th className="py-2 pr-3">Role</th> : null}
-                  {showBranches ? <th className="py-2 pr-3">Branches</th> : null}
-                  {showStatus ? <th className="py-2 pr-3">Status</th> : null}
-                  {showActions ? <th className="py-2">Actions</th> : null}
+                <tr>
+                  <th>User</th>
+                  {showRole ? <th>Role</th> : null}
+                  {showBranches ? <th>Branches</th> : null}
+                  {showStatus ? <th>Status</th> : null}
+                  {showActions ? <th className="text-right">Actions</th> : null}
                 </tr>
               </thead>
               <tbody>
-                {displayedUsers.length === 0 ? (
-                  <tr>
-                    <td colSpan={colSpanCount} className="py-6 text-center text-xs text-[var(--color-text-secondary)]">
-                      No staff or student accounts found.
+                {displayedUsers.map((u) => (
+                  <tr key={u.id} className="stack-row">
+                    <td className={`cell-primary ${cellPad}`}>
+                      <div className="flex items-center gap-2.5">
+                        <Avatar name={u.displayName} />
+                        <div className="min-w-0">
+                          <p className="font-medium">{u.displayName}</p>
+                          <p className="text-xs text-[var(--color-text-secondary)]">{u.email}</p>
+                          {u.role !== "member" ? null : u.memberId ? (
+                            <p className="text-xs text-[var(--color-text-secondary)]">Student: {u.studentName ?? "linked"}</p>
+                          ) : (
+                            <p className="text-xs font-medium text-[var(--color-danger-text)]">Not linked to a student, so it cannot open the app</p>
+                          )}
+                        </div>
+                      </div>
                     </td>
-                  </tr>
-                ) : (
-                  displayedUsers.map((u) => (
-                    <tr key={u.id} className="border-b border-[var(--color-border)]">
-                      <td className={`${cellPad} pr-3`}>
-                        <p className="font-medium">{u.displayName}</p>
-                        <p className="text-xs text-[var(--color-text-secondary)]">{u.email}</p>
-                        {u.role !== "member" ? null : u.memberId ? (
-                          <p className="text-xs text-[var(--color-text-secondary)]">Student: {u.studentName ?? "linked"}</p>
-                        ) : (
-                          <p className="text-xs font-medium text-[var(--color-danger-text)]">Not linked to a student, so it cannot open the app</p>
-                        )}
+                    {showRole ? (
+                      <td data-label="Role" className={cellPad}>
+                        <p>{roleLabel(u.role)}</p>
+                        {Object.entries(u.staffRoles ?? {}).map(([id, custom]) => (
+                          <p key={id} className="text-xs text-[var(--color-accent-text)]">
+                            {custom.name}{branches.length > 1 ? ` · ${branchNameById.get(id) ?? id}` : ""}
+                          </p>
+                        ))}
                       </td>
-                      {showRole ? (
-                        <td className={`${cellPad} pr-3`}>
-                          <p>{roleLabel(u.role)}</p>
-                          {Object.entries(u.staffRoles ?? {}).map(([id, custom]) => (
-                            <p key={id} className="text-xs text-[var(--color-accent-text)]">
-                              {custom.name}{branches.length > 1 ? ` · ${branchNameById.get(id) ?? id}` : ""}
-                            </p>
+                    ) : null}
+                    {showBranches ? (
+                      <td data-label="Branches" className={cellPad}>
+                        <div className="flex flex-wrap gap-1">
+                          {(u.branchIds ?? (branchId ? [branchId] : [])).map((bid) => (
+                            <span
+                              key={bid}
+                              className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-1.5 py-0.5 text-xs font-medium text-[var(--color-text-secondary)]"
+                            >
+                              {branchNameById.get(bid) ?? bid}
+                            </span>
                           ))}
-                        </td>
-                      ) : null}
-                      {showBranches ? (
-                        <td className={`${cellPad} pr-3`}>
-                          <div className="flex flex-wrap gap-1">
-                            {(u.branchIds ?? (branchId ? [branchId] : [])).map((bid) => (
-                              <span
-                                key={bid}
-                                className="inline-flex items-center rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-1.5 py-0.5 text-[11px] font-medium text-[var(--color-text-secondary)]"
-                              >
-                                {branchNameById.get(bid) ?? bid}
-                              </span>
-                            ))}
-                          </div>
-                        </td>
-                      ) : null}
-                      {showStatus ? (
-                        <td className={`${cellPad} pr-3`}>
-                          <StatusBadge tone={u.status === "active" ? "active" : "danger"} label={u.status} />
-                        </td>
-                      ) : null}
-                      {showActions ? (
-                        <td className={cellPad}>
-                          <div className="flex flex-wrap gap-2">
+                        </div>
+                      </td>
+                    ) : null}
+                    {showStatus ? (
+                      <td data-label="Status" className={cellPad}>
+                        <StatusBadge tone={u.status === "active" ? "active" : "danger"} label={u.status} />
+                      </td>
+                    ) : null}
+                    {showActions ? (
+                      <td data-label="Actions" className={`${cellPad} sm:text-right`}>
+                        <div className="flex flex-wrap gap-2 sm:justify-end">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            loading={busyUserActionId === u.id}
+                            onClick={() => setPendingAction({ kind: "reset_password", user: u })}
+                          >
+                            Reset password
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="secondary"
+                            loading={busyUserActionId === u.id}
+                            onClick={() => setPendingAction({ kind: "toggle_status", user: u })}
+                          >
+                            {u.status === "active" ? "Disable" : "Enable"}
+                          </Button>
+                          {u.role === "member" && branchId && (u.branchIds ?? [branchId]).includes(branchId) ? (
                             <Button
                               type="button"
-                              variant="secondary"
-                              loading={busyUserActionId === u.id}
-                              onClick={() => setPendingAction({ kind: "reset_password", user: u })}
+                              size="sm"
+                              variant={u.memberId ? "secondary" : "primary"}
+                              onClick={() => {
+                                setLinkingUser(u);
+                                setLinkStudentId(u.memberId ?? "");
+                                setLinkError(null);
+                              }}
                             >
-                              Reset password
+                              {u.memberId ? "Change student" : "Link student"}
                             </Button>
-                            <Button
-                              type="button"
-                              variant="secondary"
-                              loading={busyUserActionId === u.id}
-                              onClick={() => setPendingAction({ kind: "toggle_status", user: u })}
-                            >
-                              {u.status === "active" ? "Disable" : "Enable"}
-                            </Button>
-                            {u.role === "member" && branchId && (u.branchIds ?? [branchId]).includes(branchId) ? (
-                              <Button
-                                type="button"
-                                variant={u.memberId ? "secondary" : "primary"}
-                                onClick={() => {
-                                  setLinkingUser(u);
-                                  setLinkStudentId(u.memberId ?? "");
-                                  setLinkError(null);
-                                }}
-                              >
-                                {u.memberId ? "Change student" : "Link student"}
-                              </Button>
-                            ) : null}
-                            {currentUser?.role === "owner" ? (
-                              <>
-                                {branches.length > 1 && u.role !== "member" ? (
-                                  <Button
-                                    type="button"
-                                    variant="secondary"
-                                    onClick={() => {
-                                      setEditingBranchUser(u);
-                                      setEditBranchIds(u.branchIds ?? (branchId ? [branchId] : []));
-                                    }}
-                                  >
-                                    Branches
-                                  </Button>
-                                ) : null}
-                                {u.role !== "owner" && u.role !== "member" ? (
-                                  <Button type="button" variant="secondary" onClick={() => setRoleUser(u)}>Role</Button>
-                                ) : null}
-                                {u.role !== "owner" && u.role !== "member" ? (
-                                  <Button
-                                    type="button"
-                                    variant="secondary"
-                                    onClick={() => {
-                                      setEditingSectionsUser(u);
-                                      setEditSections(u.sectionAccess ?? null);
-                                    }}
-                                  >
-                                    Sections
-                                  </Button>
-                                ) : null}
+                          ) : null}
+                          {currentUser?.role === "owner" ? (
+                            <>
+                              {branches.length > 1 && u.role !== "member" ? (
                                 <Button
                                   type="button"
+                                  size="sm"
                                   variant="secondary"
-                                  allowOffline
-                                  loading={busyUserActionId === u.id}
-                                  onClick={() => void handleLoadSessions(u)}
+                                  onClick={() => {
+                                    setEditingBranchUser(u);
+                                    setEditBranchIds(u.branchIds ?? (branchId ? [branchId] : []));
+                                  }}
                                 >
-                                  Sessions
+                                  Branches
                                 </Button>
-                              </>
-                            ) : null}
-                          </div>
-                        </td>
-                      ) : null}
-                    </tr>
-                  ))
-                )}
+                              ) : null}
+                              {u.role !== "owner" && u.role !== "member" ? (
+                                <Button type="button" size="sm" variant="secondary" onClick={() => setRoleUser(u)}>Role</Button>
+                              ) : null}
+                              {u.role !== "owner" && u.role !== "member" ? (
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  variant="secondary"
+                                  onClick={() => {
+                                    setEditingSectionsUser(u);
+                                    setEditSections(u.sectionAccess ?? null);
+                                  }}
+                                >
+                                  Sections
+                                </Button>
+                              ) : null}
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="secondary"
+                                allowOffline
+                                loading={busyUserActionId === u.id}
+                                onClick={() => void handleLoadSessions(u)}
+                              >
+                                Sessions
+                              </Button>
+                            </>
+                          ) : null}
+                        </div>
+                      </td>
+                    ) : null}
+                  </tr>
+                ))}
               </tbody>
             </table>
+          </TableRegion>
+        )}
+        <ListFooter
+          shown={displayedUsers.length}
+          hasMore={Boolean(nextCursor)}
+          loading={loadingMore}
+          onMore={() => void loadMoreUsers()}
+          label="Load more users"
+        />
+      </Card>
+
+      <FormSheet
+        open={createOpen}
+        onOpenChange={setCreateOpen}
+        title="Create account"
+        description="Draft stays saved if you close this panel."
+        error={createError}
+      >
+        <form onSubmit={handleCreate} className="space-y-3">
+          <div>
+            <label htmlFor="acc-role" className="mb-1 block text-xs font-medium">
+              Role
+            </label>
+            <select
+              id="acc-role"
+              value={role}
+              onChange={(e) => setRole(e.target.value)}
+              className="field"
+            >
+              {currentUser?.role === "owner" ? <option value="owner">{roleLabel("owner")}</option> : null}
+              {currentUser?.role === "owner" ? <option value="manager">{roleLabel("manager")}</option> : null}
+              <option value="reception">{roleLabel("reception")}</option>
+              <option value="trainer">{roleLabel("trainer")}</option>
+              <option value="member">{roleLabel("member")}</option>
+            </select>
           </div>
-          {nextCursor ? (
-            <div className="mt-3 flex justify-center border-t border-[var(--color-border)] pt-3">
-              <Button type="button" variant="secondary" size="sm" loading={loadingMore} onClick={() => void loadMoreUsers()}>
-                Load more users
-              </Button>
+          {role === "member" ? (
+            <MemberCombobox
+              id="acc-student"
+              label="Student (required)"
+              required
+              value={studentId}
+              onChange={handlePickStudent}
+              helperText="Pick who this login is for. Add the student on the Students page first if they are not listed."
+            />
+          ) : null}
+          <div>
+            <label htmlFor="acc-name" className="mb-1 block text-xs font-medium">
+              Display name <RequiredMark />
+            </label>
+            <input
+              id="acc-name"
+              required
+              value={displayName}
+              onChange={(e) => setDisplayName(e.target.value)}
+              className="field"
+            />
+          </div>
+          <div>
+            <label htmlFor="acc-email" className="mb-1 block text-xs font-medium">
+              Email <RequiredMark />
+            </label>
+            <input
+              id="acc-email"
+              type="email"
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              className="field"
+            />
+          </div>
+          {currentUser?.role === "owner" && branches.length > 0 && role !== "member" ? (
+            <div>
+              <p className="mb-1.5 text-xs font-medium">Branch access</p>
+              <div className="space-y-1.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5">
+                {branches.map((b) => {
+                  const effectiveIds = createBranchIds.length > 0 ? createBranchIds : (branchId ? [branchId] : []);
+                  const checked = effectiveIds.includes(b.id);
+                  const isLastSelected = checked && effectiveIds.length === 1;
+                  return (
+                    <label key={b.id} className="flex cursor-pointer items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={isLastSelected}
+                        onChange={(e) => {
+                          const base = createBranchIds.length > 0 ? createBranchIds : (branchId ? [branchId] : []);
+                          if (e.target.checked) {
+                            setCreateBranchIds(Array.from(new Set([...base, b.id])));
+                          } else {
+                            const next = base.filter((id) => id !== b.id);
+                            if (next.length > 0) setCreateBranchIds(next);
+                          }
+                        }}
+                      />
+                      <span>{b.name}</span>
+                      {isLastSelected ? (
+                        <span className="text-xs text-[var(--color-text-secondary)]">(at least 1 required)</span>
+                      ) : null}
+                    </label>
+                  );
+                })}
+              </div>
             </div>
           ) : null}
-        </Card>
-      </div>
-
-      {linkingUser ? (
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle>Which student uses {linkingUser.email}?</CardTitle>
-            <Button type="button" variant="ghost" onClick={() => setLinkingUser(null)}>
+          <div className="flex flex-wrap justify-end gap-2 pt-2">
+            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
               Cancel
             </Button>
+            <Button type="submit" loading={submittingCreate}>
+              Create login
+            </Button>
           </div>
-          <form onSubmit={handleSaveLink} className="max-w-md space-y-3">
+        </form>
+      </FormSheet>
+
+      <FormSheet
+        open={Boolean(linkingUser)}
+        onOpenChange={(open) => { if (!open) setLinkingUser(null); }}
+        title={linkingUser ? `Which student uses ${linkingUser.email}?` : "Link student"}
+        error={linkError}
+      >
+        {linkingUser ? (
+          <form onSubmit={handleSaveLink} className="space-y-3">
             <MemberCombobox
               id="link-student"
               label="Student"
@@ -681,22 +713,24 @@ export default function AccountsPage() {
               onChange={(id) => setLinkStudentId(id)}
               helperText="Saving signs this login out everywhere. The email and password stay the same."
             />
-            {linkError ? <p role="alert" className="text-sm text-[var(--color-danger-text)]">{linkError}</p> : null}
-            <Button type="submit" loading={savingLink} disabled={!linkStudentId || linkStudentId === linkingUser.memberId}>
-              Save student
-            </Button>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setLinkingUser(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={savingLink} disabled={!linkStudentId || linkStudentId === linkingUser.memberId}>
+                Save student
+              </Button>
+            </div>
           </form>
-        </Card>
-      ) : null}
+        ) : null}
+      </FormSheet>
 
-      {editingBranchUser ? (
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle>Assign branches for {editingBranchUser.displayName}</CardTitle>
-            <Button type="button" variant="ghost" onClick={() => setEditingBranchUser(null)}>
-              Cancel
-            </Button>
-          </div>
+      <FormSheet
+        open={Boolean(editingBranchUser)}
+        onOpenChange={(open) => { if (!open) setEditingBranchUser(null); }}
+        title={editingBranchUser ? `Assign branches for ${editingBranchUser.displayName}` : "Assign branches"}
+      >
+        {editingBranchUser ? (
           <form onSubmit={handleSaveUserBranches} className="space-y-3">
             <div className="flex flex-wrap gap-2">
               {branches.map((b) => {
@@ -727,26 +761,27 @@ export default function AccountsPage() {
                 );
               })}
             </div>
-            <p className="text-[11px] text-[var(--color-text-secondary)]">
+            <p className="text-xs text-[var(--color-text-secondary)]">
               At least one branch must remain assigned per account.
             </p>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setEditingBranchUser(null)}>
+                Cancel
+              </Button>
               <Button type="submit" loading={savingBranches}>Save branch access</Button>
             </div>
           </form>
-        </Card>
-      ) : null}
+        ) : null}
+      </FormSheet>
 
       {roleUser ? <RoleAssignment key={roleUser.id} user={roleUser} onSaved={() => loadUsers()} onClose={() => setRoleUser(null)} /> : null}
 
-      {editingSectionsUser ? (
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle>What {editingSectionsUser.displayName} can see</CardTitle>
-            <Button type="button" variant="ghost" onClick={() => setEditingSectionsUser(null)}>
-              Cancel
-            </Button>
-          </div>
+      <FormSheet
+        open={Boolean(editingSectionsUser)}
+        onOpenChange={(open) => { if (!open) setEditingSectionsUser(null); }}
+        title={editingSectionsUser ? `What ${editingSectionsUser.displayName} can see` : "Section access"}
+      >
+        {editingSectionsUser ? (
           <form onSubmit={handleSaveUserSections} className="space-y-3">
             <label className="flex min-h-11 items-center gap-2 text-sm">
               <input
@@ -757,7 +792,7 @@ export default function AccountsPage() {
               <span>Use the standard access for the {roleLabel(editingSectionsUser.role)} role</span>
             </label>
             {editSections !== null ? (
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid gap-2">
                 {ACCESS_SECTIONS.map((section) => {
                   const checked = editSections.includes(section.key);
                   return (
@@ -784,73 +819,77 @@ export default function AccountsPage() {
                       />
                       <span>
                         <span className="block font-medium">{section.label}</span>
-                        <span className="block text-[11px] text-[var(--color-text-secondary)]">{section.description}</span>
+                        <span className="block text-xs text-[var(--color-text-secondary)]">{section.description}</span>
                       </span>
                     </label>
                   );
                 })}
               </div>
             ) : null}
-            <p className="text-[11px] text-[var(--color-text-secondary)]">
+            <p className="text-xs text-[var(--color-text-secondary)]">
               Sections narrow what this person can open; they never grant more than their role allows. A custom role replaces them. Branch access is set with
               the Branches button, and each branch&apos;s data stays separate. Super admins (owners) always see everything.
             </p>
-            <Button type="submit" loading={savingSections}>Save section access</Button>
-          </form>
-        </Card>
-      ) : null}
-
-      {selectedSessionsUser ? (
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <CardTitle>Active sessions for {selectedSessionsUser.displayName}</CardTitle>
-            <Button type="button" variant="ghost" onClick={() => setSelectedSessionsUser(null)}>
-              Close
-            </Button>
-          </div>
-          {sessions.length === 0 ? (
-            <p className="text-sm text-[var(--color-text-secondary)]">No active sessions.</p>
-          ) : (
-            <div tabIndex={0} role="region" aria-label="User active sessions" className="overflow-x-auto">
-              <table className="w-full text-left text-sm">
-                <thead>
-                  <tr className="border-b border-[var(--color-border)] text-xs text-[var(--color-text-secondary)]">
-                    <th className="py-2 pr-3">Prefix</th>
-                    <th className="py-2 pr-3">Last seen</th>
-                    <th className="py-2 pr-3">Client</th>
-                    <th className="py-2">Action</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {sessions.map((s) => (
-                    <tr key={s.id} className="border-b border-[var(--color-border)]">
-                      <td className="py-2 pr-3 font-mono text-xs">{s.id}</td>
-                      <td className="py-2 pr-3 text-xs">{s.lastSeenAt.slice(0, 19).replace("T", " ")}</td>
-                      <td className="py-2 pr-3 text-xs">{s.clientSummary ?? "Browser"}</td>
-                      <td className="py-2">
-                        <Button
-                          type="button"
-                          variant="danger"
-                          loading={busyUserActionId === s.sessionId}
-                          onClick={() =>
-                            setPendingAction({
-                              kind: "revoke_session",
-                              userId: selectedSessionsUser.id,
-                              sessionId: s.sessionId,
-                            })
-                          }
-                        >
-                          Revoke
-                        </Button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+            <div className="flex flex-wrap justify-end gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setEditingSectionsUser(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={savingSections}>Save section access</Button>
             </div>
-          )}
-        </Card>
-      ) : null}
+          </form>
+        ) : null}
+      </FormSheet>
+
+      <FormSheet
+        open={Boolean(selectedSessionsUser)}
+        onOpenChange={(open) => { if (!open) setSelectedSessionsUser(null); }}
+        title={selectedSessionsUser ? `Active sessions for ${selectedSessionsUser.displayName}` : "Active sessions"}
+      >
+        {sessions.length === 0 ? (
+          <EmptyState title="No active sessions" />
+        ) : (
+          <TableRegion label="User active sessions">
+            <table className="data-table w-full text-left text-sm">
+              <thead>
+                <tr>
+                  <th>Prefix</th>
+                  <th>Last seen</th>
+                  <th>Client</th>
+                  <th className="text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sessions.map((s) => (
+                  <tr key={s.id} className="stack-row">
+                    <td data-label="Prefix" className="cell-primary py-2 font-mono text-xs">{s.id}</td>
+                    <td data-label="Last seen" className="py-2 text-xs tabular-nums">{s.lastSeenAt.slice(0, 19).replace("T", " ")}</td>
+                    <td data-label="Client" className="py-2 text-xs">{s.clientSummary ?? "Browser"}</td>
+                    <td data-label="Action" className="py-2 sm:text-right">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="danger"
+                        loading={busyUserActionId === s.sessionId}
+                        onClick={() =>
+                          selectedSessionsUser
+                            ? setPendingAction({
+                                kind: "revoke_session",
+                                userId: selectedSessionsUser.id,
+                                sessionId: s.sessionId,
+                              })
+                            : undefined
+                        }
+                      >
+                        Revoke
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableRegion>
+        )}
+      </FormSheet>
 
       <ConfirmDialog
         open={Boolean(pendingAction)}

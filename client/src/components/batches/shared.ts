@@ -4,7 +4,7 @@ import { formatWeekdays, type BatchSummary } from "@/lib/dance/dance-api";
 export interface TrainerOption { id: string; name: string; status?: string }
 export interface FeeOption { id: string; name: string; versionId: string; priceMinor: number; days: number; currency: string }
 
-export const inputClass = "min-h-11 w-full rounded-lg border border-[var(--color-border)] bg-transparent px-3 text-sm";
+export const inputClass = "field w-full";
 export const labelClass = "mb-1 block text-xs font-semibold";
 export const mutedClass = "text-xs text-[var(--color-text-secondary)]";
 
@@ -19,7 +19,7 @@ export function errorText(error: unknown, fallback = "Something went wrong.") {
   return error instanceof Error && error.message ? error.message : fallback;
 }
 
-/** "17:00" → "5:00 pm" */
+/** "17:00" formatted as "5:00 pm" */
 export function clock(time: string): string {
   const [h = 0, m = 0] = time.split(":").map(Number);
   return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;

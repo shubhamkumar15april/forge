@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultSettings, type SyncResponse } from "@/lib/student-app/config";
 
 const saved = new Map<string, unknown>();
-vi.mock("../../../student-app/src/lib/db", () => ({
+vi.mock("../../student-app/src/lib/db", () => ({
   db: {
     get: async (_store: string, key: string) => structuredClone(saved.get(key)),
     set: async (_store: string, key: string, value: unknown) => { saved.set(key, structuredClone(value)); },
@@ -10,9 +10,9 @@ vi.mock("../../../student-app/src/lib/db", () => ({
     delete: async (_store: string, key: string) => { saved.delete(key); },
   },
 }));
-vi.mock("../../../student-app/src/lib/files", () => ({ syncFiles: async () => undefined, clearFiles: async () => undefined }));
+vi.mock("../../student-app/src/lib/files", () => ({ syncFiles: async () => undefined, clearFiles: async () => undefined }));
 const forgetDownloads = vi.hoisted(() => vi.fn(async () => undefined));
-vi.mock("../../../student-app/src/lib/downloads", () => ({ forgetDownloads, tidyDownloads: async () => undefined }));
+vi.mock("../../student-app/src/lib/downloads", () => ({ forgetDownloads, tidyDownloads: async () => undefined }));
 
 const student = { id: "m1", code: "M-1", firstName: "Anaya", lastName: "Rao", phone: null, email: null, accessStatus: "active" };
 const firstSync = {
@@ -45,7 +45,7 @@ const online = (method: string, path: string) =>
 const offline = () => { throw new TypeError("Failed to fetch"); };
 
 async function openApp() {
-  const store = await import("../../../student-app/src/lib/store");
+  const store = await import("../../student-app/src/lib/store");
   await store.start();
   return store;
 }
@@ -136,7 +136,7 @@ describe("Student app offline", () => {
   it("signs out the same way when another request is the one that finds out", async () => {
     answer = online;
     const app = await openApp();
-    const { api } = await import("../../../student-app/src/lib/api");
+    const { api } = await import("../../student-app/src/lib/api");
     await app.signIn("a@example.com", "pw");
     answer = () => reply(401, { type: "https://forge/problems/signed-in-elsewhere", detail: "Signed in on another device." });
     await expect(api("POST", "/app/leave", {})).rejects.toThrow("another device");

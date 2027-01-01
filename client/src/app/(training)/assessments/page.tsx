@@ -6,6 +6,14 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { NoMatches } from "@/components/ui/empty-state";
+import { FilterBar, FilterSelect } from "@/components/ui/filter-bar";
+import { FormSheet } from "@/components/ui/form-sheet";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
+import { Toast } from "@/components/ui/toast";
+import { Plus } from "lucide-react";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { MemberCombobox } from "@/components/members/member-combobox";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -79,8 +87,10 @@ function AssessmentsContent() {
   const [measuresJson, setMeasuresJson] = useState('{"weightKg":70}');
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [reviewSheetOpen, setReviewSheetOpen] = useState(false);
+  const [reviewSheetError, setReviewSheetError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
 
   useEffect(() => {
     if (demo || !authenticated || !user) return;
@@ -161,7 +171,6 @@ function AssessmentsContent() {
     e.preventDefault();
     if (!selectedMemberId || submitting) return;
     setError(null);
-    setFeedback(null);
     setSubmitting(true);
     try {
       await apiFetch(`/api/v1/members/${selectedMemberId}/consents`, {
@@ -169,7 +178,7 @@ function AssessmentsContent() {
         body: { purpose: "assessments", evidenceNote: evidenceNote.trim() },
       });
       setEvidenceNote("");
-      setFeedback("Skill review consent recorded.");
+      setToast("Skill review consent recorded.");
       await loadData();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to record consent.");
@@ -181,11 +190,10 @@ function AssessmentsContent() {
   const handleWithdrawConsent = async (consentId: string) => {
     if (submitting) return;
     setError(null);
-    setFeedback(null);
     setSubmitting(true);
     try {
       await apiFetch(`/api/v1/consents/${consentId}/withdraw`, { method: "POST", body: {} });
-      setFeedback("Consent withdrawn. New skill reviews are blocked.");
+      setToast("Consent withdrawn. New skill reviews are blocked.");
       await loadData();
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to withdraw consent.");
@@ -197,16 +205,15 @@ function AssessmentsContent() {
   const handleCreateAssessment = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedMemberId || submitting) return;
-    setError(null);
-    setFeedback(null);
+    setReviewSheetError(null);
     try {
       const parsed = JSON.parse(measuresJson.trim()) as unknown;
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
-        setError('Measures JSON must be a JSON object, e.g. {"weightKg":70}.');
+        setReviewSheetError('Measures JSON must be a JSON object, e.g. {"weightKg":70}.');
         return;
       }
     } catch {
-      setError('Measures JSON must be valid JSON, e.g. {"weightKg":70}.');
+      setReviewSheetError('Measures JSON must be valid JSON, e.g. {"weightKg":70}.');
       return;
     }
     setSubmitting(true);
@@ -216,21 +223,24 @@ function AssessmentsContent() {
         body: { measuresJson: measuresJson.trim(), notes: notes.trim() || null, assessedOn: null },
       });
       setNotes("");
-      setFeedback("Skill review recorded.");
+      setReviewSheetOpen(false);
+      setToast("Skill review recorded.");
       await loadData();
     } catch (err) {
-      setError(err instanceof ApiProblemError ? err.message : "Failed to record skill review.");
+      setReviewSheetError(err instanceof ApiProblemError ? err.message : "Failed to record skill review.");
     } finally {
       setSubmitting(false);
     }
   };
 
-  const filteredItems = useMemo(() => {
-    const filtered = assessmentFilter === "with_notes"
-      ? items.filter((a) => Boolean(a.notes && a.notes.trim()))
-      : items;
-    return filtered.slice(0, asmView.pageSize);
-  }, [asmView.pageSize, assessmentFilter, items]);
+  const matchingItems = useMemo(
+    () => (assessmentFilter === "with_notes" ? items.filter((a) => Boolean(a.notes && a.notes.trim())) : items),
+    [assessmentFilter, items],
+  );
+  const filteredItems = useMemo(
+    () => matchingItems.slice(0, asmView.pageSize),
+    [asmView.pageSize, matchingItems],
+  );
 
   if (demo) {
     return (
@@ -244,21 +254,28 @@ function AssessmentsContent() {
     );
   }
 
+  const filtersActive = assessmentFilter !== "all";
+  const clearFilters = () => setFilterOverride("all");
+
   return (
     <div className="space-y-6">
       <PageHeader
         title="Skill Reviews"
         subtitle="Consent-gated grading and skill reviews (zero-PII audit)"
         actions={
-          <ViewCustomizer
-            sectionKey="assessments"
-            title="Skill reviews"
-            filterOptions={[
-              { value: "all", label: "All skill reviews" },
-              { value: "with_notes", label: "With instructor notes" },
-            ]}
-            onApplyFilter={setFilterOverride}
-          />
+          user?.role === "trainer" && selectedMemberId ? (
+            <Button
+              type="button"
+              disabled={!hasActiveConsent}
+              onClick={() => {
+                setReviewSheetError(null);
+                setReviewSheetOpen(true);
+              }}
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              <span>Record skill review</span>
+            </Button>
+          ) : undefined
         }
       />
 
@@ -266,16 +283,8 @@ function AssessmentsContent() {
         {disclaimer}
       </div>
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
 
       {user?.role !== "trainer" && user?.role !== "member" ? (
         <Card>
@@ -301,112 +310,157 @@ function AssessmentsContent() {
           ) : null}
 
           {selectedMemberId ? (
-            <div className="grid gap-6 lg:grid-cols-2">
-              <Card className="space-y-3">
-                <div className="flex items-center justify-between">
-                  <CardTitle>Skill Review Consent</CardTitle>
-                  <StatusBadge tone={hasActiveConsent ? "active" : "danger"} label={hasActiveConsent ? "Active consent" : "No consent"} />
-                </div>
+            <Card className="space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <CardTitle>Skill Review Consent</CardTitle>
+                <StatusBadge tone={hasActiveConsent ? "active" : "danger"} label={hasActiveConsent ? "Active consent" : "No consent"} />
+              </div>
 
-                {user.role === "member" ? (
-                  <form onSubmit={handleGrantConsent} className="space-y-3">
-                    <div>
-                      <label htmlFor="cns-note" className="mb-1 block text-xs font-medium">
-                        Evidence note (required)
-                      </label>
-                      <input
-                        id="cns-note"
-                        required
-                        value={evidenceNote}
-                        onChange={(e) => setEvidenceNote(e.target.value)}
-                        placeholder="Signed paper form or portal confirmation"
-                        className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <Button type="submit" variant="secondary" disabled={submitting}>
-                      {submitting ? "Saving…" : "Grant consent"}
-                    </Button>
-                  </form>
-                ) : (
-                  <p className="text-xs text-[var(--color-text-secondary)]">
-                    Consent is granted or withdrawn directly by the student in their Self-Service Portal.
-                  </p>
-                )}
+              {user.role === "member" ? (
+                <form onSubmit={handleGrantConsent} className="space-y-3">
+                  <div>
+                    <label htmlFor="cns-note" className="mb-1 block text-xs font-medium">
+                      Evidence note <RequiredMark />
+                    </label>
+                    <input
+                      id="cns-note"
+                      required
+                      value={evidenceNote}
+                      onChange={(e) => setEvidenceNote(e.target.value)}
+                      placeholder="Signed paper form or portal confirmation"
+                      className="field"
+                    />
+                  </div>
+                  <Button type="submit" variant="secondary" loading={submitting}>
+                    Grant consent
+                  </Button>
+                </form>
+              ) : (
+                <p className="text-xs text-[var(--color-text-secondary)]">
+                  Consent is granted or withdrawn directly by the student in their Self-Service Portal.
+                </p>
+              )}
 
-                {consents.length > 0 ? (
-                  <ul className="space-y-2 border-t border-[var(--color-border)] pt-3 text-xs">
-                    {consents.map((c) => (
-                      <li key={c.id} className="flex flex-wrap items-center justify-between gap-2">
-                        <div>
-                          <p className="font-medium">{c.evidenceNote}</p>
-                          <p className="text-[var(--color-text-secondary)]">
-                            Granted {c.grantedAt.slice(0, 10)}
-                            {c.withdrawnAt ? ` · Withdrawn ${c.withdrawnAt.slice(0, 10)}` : ""}
-                          </p>
-                        </div>
-                        {user.role === "member" && !c.withdrawnAt ? (
-                          <Button type="button" variant="danger" disabled={submitting} onClick={() => void handleWithdrawConsent(c.id)}>
-                            Withdraw
-                          </Button>
-                        ) : null}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </Card>
-
-              {user.role === "trainer" ? (
-                <Card>
-                  <CardTitle className="mb-3">Record skill review</CardTitle>
-                  <form onSubmit={handleCreateAssessment} className="space-y-3">
-                    <div>
-                      <label htmlFor="asm-measures" className="mb-1 block text-xs font-medium">
-                        Measures JSON
-                      </label>
-                      <textarea
-                        id="asm-measures"
-                        rows={3}
-                        value={measuresJson}
-                        onChange={(e) => setMeasuresJson(e.target.value)}
-                        className="w-full rounded-md border border-[var(--color-border)] px-3 py-2 font-mono text-xs"
-                      />
-                    </div>
-                    <div>
-                      <label htmlFor="asm-notes" className="mb-1 block text-xs font-medium">
-                        Notes
-                      </label>
-                      <input
-                        id="asm-notes"
-                        value={notes}
-                        onChange={(e) => setNotes(e.target.value)}
-                        className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
-                      />
-                    </div>
-                    <Button type="submit" disabled={!hasActiveConsent || submitting}>
-                      {submitting ? "Saving…" : "Save skill review"}
-                    </Button>
-                  </form>
-                </Card>
+              {consents.length > 0 ? (
+                <ul className="space-y-2 border-t border-[var(--color-border)] pt-3 text-xs">
+                  {consents.map((c) => (
+                    <li key={c.id} className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-medium">{c.evidenceNote}</p>
+                        <p className="text-[var(--color-text-secondary)]">
+                          Granted {c.grantedAt.slice(0, 10)}
+                          {c.withdrawnAt ? ` · Withdrawn ${c.withdrawnAt.slice(0, 10)}` : ""}
+                        </p>
+                      </div>
+                      {user.role === "member" && !c.withdrawnAt ? (
+                        <Button type="button" size="sm" variant="danger" disabled={submitting} onClick={() => void handleWithdrawConsent(c.id)}>
+                          Withdraw
+                        </Button>
+                      ) : null}
+                    </li>
+                  ))}
+                </ul>
               ) : null}
-            </div>
+            </Card>
           ) : null}
 
-          <Card>
-            <CardTitle className="mb-3">Recorded Skill Reviews</CardTitle>
+          <FilterBar
+            active={filtersActive}
+            onClear={clearFilters}
+            view={
+              <ViewCustomizer
+                sectionKey="assessments"
+                title="Skill reviews"
+                filterOptions={[
+                  { value: "all", label: "All skill reviews" },
+                  { value: "with_notes", label: "With instructor notes" },
+                ]}
+                onApplyFilter={setFilterOverride}
+              />
+            }
+          >
+            <FilterSelect
+              label="Reviews"
+              value={assessmentFilter}
+              onChange={setFilterOverride}
+             neutral="all">
+              <option value="all">All skill reviews</option>
+              <option value="with_notes">With instructor notes</option>
+            </FilterSelect>
+          </FilterBar>
+
+          <Card className="space-y-4">
+            <CardTitle>Recorded Skill Reviews</CardTitle>
             {filteredItems.length === 0 ? (
-              <p className="text-sm text-[var(--color-text-secondary)]">No skill reviews match the selected view.</p>
+              <NoMatches
+                what="skill reviews"
+                active={filtersActive}
+                onClear={clearFilters}
+                empty="No skill reviews recorded yet"
+              />
             ) : (
               <div className={asmView.density === "compact" ? "space-y-1.5" : "space-y-2"}>
                 {filteredItems.map((a) => (
-                  <div key={a.id} className={`rounded-md border border-[var(--color-border)] text-sm ${asmView.density === "compact" ? "p-2" : "p-3"}`}>
-                    <p className="font-mono text-xs font-semibold">{a.assessedOn}</p>
+                  <div key={a.id} className={`rounded-xl border border-[var(--color-border)] text-sm ${asmView.density === "compact" ? "p-2" : "p-3"}`}>
+                    <p className="font-mono text-xs font-semibold tabular-nums">{a.assessedOn}</p>
                     {renderMeasures(a.measuresJson)}
                     {a.notes ? <p className="mt-1 text-xs">{a.notes}</p> : null}
                   </div>
                 ))}
               </div>
             )}
+            <ListFooter
+              shown={filteredItems.length}
+              total={matchingItems.length}
+              hasMore={false}
+              onMore={() => {}}
+              label="Show more"
+            />
           </Card>
+
+          {user.role === "trainer" && selectedMemberId ? (
+            <FormSheet
+              open={reviewSheetOpen}
+              onOpenChange={setReviewSheetOpen}
+              title="Record skill review"
+              description="Draft stays saved if you close this panel."
+              error={reviewSheetError}
+            >
+              <form onSubmit={handleCreateAssessment} className="space-y-3">
+                <div>
+                  <label htmlFor="asm-measures" className="mb-1 block text-xs font-medium">
+                    Measures JSON <RequiredMark />
+                  </label>
+                  <textarea
+                    id="asm-measures"
+                    rows={4}
+                    value={measuresJson}
+                    onChange={(e) => setMeasuresJson(e.target.value)}
+                    className="field min-h-24 font-mono text-xs"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="asm-notes" className="mb-1 block text-xs font-medium">
+                    Notes
+                  </label>
+                  <input
+                    id="asm-notes"
+                    value={notes}
+                    onChange={(e) => setNotes(e.target.value)}
+                    className="field"
+                  />
+                </div>
+                <div className="flex flex-wrap justify-end gap-2 pt-2">
+                  <Button type="button" variant="secondary" onClick={() => setReviewSheetOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button type="submit" disabled={!hasActiveConsent} loading={submitting}>
+                    Save skill review
+                  </Button>
+                </div>
+              </form>
+            </FormSheet>
+          ) : null}
         </>
       )}
     </div>

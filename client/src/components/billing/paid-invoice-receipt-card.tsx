@@ -72,7 +72,7 @@ export function PaidInvoiceReceiptCard({
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[11px] font-semibold tracking-wider text-[var(--color-success-text)] uppercase">
+              <p className="text-xs font-semibold text-[var(--color-success-text)]">
                 Payment Successful · Invoice &amp; Receipt Generated
               </p>
               <StatusBadge tone={statusTone} label={statusLabel.replace("_", " ")} />
@@ -186,7 +186,7 @@ export function PaidInvoiceReceiptCard({
               : ""}
           </span>
         </div>
-        <span className="font-mono text-[11px]">Pay ID: {doc.paymentId}</span>
+        <span className="font-mono text-xs">Pay ID: {doc.paymentId}</span>
       </div>
 
       {/* Course of Action Controls */}
@@ -203,7 +203,7 @@ export function PaidInvoiceReceiptCard({
           <div className="flex flex-wrap gap-2">
             {doc.memberId ? (
               <Button asChild size="sm" variant="secondary">
-                <Link href={`/members/${doc.memberId}`}>View student profile →</Link>
+                <Link href={`/members/${doc.memberId}`}>View student profile</Link>
               </Button>
             ) : null}
             {primaryActionLabel && onPrimaryAction ? (

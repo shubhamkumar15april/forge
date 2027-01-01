@@ -6,6 +6,9 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CreditCard } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
+import { EditModeSwitch, useEditMode } from "@/components/ui/edit-mode";
+import { SkeletonLines } from "@/components/ui/skeleton";
+import { Toast } from "@/components/ui/toast";
 import { GuardiansPanel } from "@/components/members/guardians-panel";
 import { AppLoginCard, type AppLogin } from "@/components/members/app-login-card";
 import { Button } from "@/components/ui/button";
@@ -103,7 +106,6 @@ function ServerMemberDetailView({ id }: { id: string }) {
   const [bioMappings, setBioMappings] = useState<MemberBioMapping[]>([]);
   const [bioTargetSerial, setBioTargetSerial] = useState("");
   const [consent, setConsent] = useState<{ smsOptIn: boolean; whatsappOptIn: boolean; emailOptIn: boolean } | null>(null);
-  const [editOpen, setEditOpen] = useState(false);
   const [editFirstName, setEditFirstName] = useState("");
   const [editLastName, setEditLastName] = useState("");
   const [editPhone, setEditPhone] = useState("");
@@ -111,6 +113,16 @@ function ServerMemberDetailView({ id }: { id: string }) {
   const [editNotes, setEditNotes] = useState("");
   const [editAllowDuplicate, setEditAllowDuplicate] = useState(false);
   const [editDuplicateReason, setEditDuplicateReason] = useState("");
+  const editMode = useEditMode(false, () => {
+    if (!profile) return;
+    setEditFirstName(profile.firstName);
+    setEditLastName(profile.lastName);
+    setEditPhone(profile.phone ?? "");
+    setEditEmail(profile.email ?? "");
+    setEditNotes(profile.notes ?? "");
+    setEditAllowDuplicate(Boolean(profile.allowDuplicatePhone));
+    setEditDuplicateReason(profile.duplicatePhoneReason ?? "");
+  });
   const [busyAction, setBusyAction] = useState(false);
   const [payBoxOpen, setPayBoxOpen] = useState(false);
   const [payMajor, setPayMajor] = useState("0");
@@ -247,7 +259,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
       <div className="space-y-4">
         <PageHeader title="Student profile" backHref="/members" backLabel="Students" />
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">Loading student profile...</p>
+          <SkeletonLines label="student profile" lines={5} />
         </Card>
       </div>
     );
@@ -260,17 +272,6 @@ function ServerMemberDetailView({ id }: { id: string }) {
 
   const activeTrainerEntry = profile.trainerHistory.find((a) => !a.assignedTo);
   const currentTrainer = trainers.find((t) => t.id === activeTrainerEntry?.trainerId) ?? null;
-
-  const openEditProfile = () => {
-    setEditFirstName(profile.firstName);
-    setEditLastName(profile.lastName);
-    setEditPhone(profile.phone ?? "");
-    setEditEmail(profile.email ?? "");
-    setEditNotes(profile.notes ?? "");
-    setEditAllowDuplicate(Boolean(profile.allowDuplicatePhone));
-    setEditDuplicateReason(profile.duplicatePhoneReason ?? "");
-    setEditOpen((v) => !v);
-  };
 
   const runAction = async (fn: () => Promise<string>) => {
     if (busyAction) return;
@@ -294,13 +295,29 @@ function ServerMemberDetailView({ id }: { id: string }) {
         subtitle={`${profile.memberCode} · ${profile.phone ?? "No phone"} · ${profile.email ?? "No email"}`}
         backHref="/members"
         backLabel="Students"
+        status={<MemberStatusBadge status={profile.accessStatus} />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <MemberStatusBadge status={profile.accessStatus} />
             {canEdit && profile.status !== "anonymized" ? (
-              <Button type="button" variant="secondary" disabled={busyAction} onClick={openEditProfile}>
-                {editOpen ? "Close edit" : "Edit profile"}
-              </Button>
+              <EditModeSwitch
+                label="Edit profile"
+                disabled={busyAction}
+                mode={{
+                  ...editMode,
+                  request: (next) => {
+                    if (next && !editMode.on) {
+                      setEditFirstName(profile.firstName);
+                      setEditLastName(profile.lastName);
+                      setEditPhone(profile.phone ?? "");
+                      setEditEmail(profile.email ?? "");
+                      setEditNotes(profile.notes ?? "");
+                      setEditAllowDuplicate(Boolean(profile.allowDuplicatePhone));
+                      setEditDuplicateReason(profile.duplicatePhoneReason ?? "");
+                    }
+                    editMode.request(next);
+                  },
+                }}
+              />
             ) : null}
             {canEdit ? (
               <Button asChild variant="secondary">
@@ -318,11 +335,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         }
       />
 
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Toast onClose={() => setFeedback(null)}>{feedback}</Toast>
 
       {paidInvoiceDoc ? (
         <PaidInvoiceReceiptCard doc={paidInvoiceDoc} onDismiss={() => setPaidInvoiceDoc(null)} />
@@ -332,7 +345,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         <Card className="no-print space-y-4 border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)]/25">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-[var(--color-accent-text)] uppercase">
+              <p className="text-xs font-semibold text-[var(--color-accent-text)]">
                 {enrolledParam ? "Enrolment Confirmed · Payment Pending" : "Outstanding Balance Due"}
               </p>
               <p className="mt-0.5 text-sm font-semibold text-[var(--color-text-primary)]">
@@ -469,10 +482,11 @@ function ServerMemberDetailView({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      {editOpen && canEdit && profile.status !== "anonymized" ? (
+      {editMode.on && canEdit && profile.status !== "anonymized" ? (
         <Card>
           <CardTitle className="mb-3">Edit Student Profile</CardTitle>
           <form
+            onChange={editMode.markDirty}
             onSubmit={(e) => {
               e.preventDefault();
               void runAction(async () => {
@@ -493,7 +507,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                       : {}),
                   },
                 });
-                setEditOpen(false);
+                editMode.finish();
                 return "Student profile updated.";
               });
             }}
@@ -588,7 +602,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
               <Button type="submit" disabled={busyAction}>
                 {busyAction ? "Saving..." : "Save changes"}
               </Button>
-              <Button type="button" variant="secondary" disabled={busyAction} onClick={() => setEditOpen(false)}>
+              <Button type="button" variant="secondary" disabled={busyAction} onClick={() => editMode.request(false)}>
                 Cancel
               </Button>
             </div>
@@ -719,7 +733,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
 
           {currentMs && (currentMs.status === "active" || currentMs.status === "expired") ? (
             <div className="border-t border-[var(--color-border)] pt-3">
-              <p className="mb-2 text-xs font-semibold uppercase text-[var(--color-text-secondary)]">Quick renew</p>
+              <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">Quick renew</p>
               <div className="flex flex-wrap gap-2">
                 <select
                   aria-label="Renewal plan"
@@ -844,7 +858,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   const t = trainers.find((tr) => tr.id === a.trainerId);
                   return (
                     <li key={a.id}>
-                      {t?.name ?? a.trainerName ?? a.trainerId}: {a.assignedFrom} → {a.assignedTo ?? "Present"}
+                      {t?.name ?? a.trainerName ?? a.trainerId}: {a.assignedFrom} – {a.assignedTo ?? "Present"}
                     </li>
                   );
                 })}
@@ -882,7 +896,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   <Link href={`/classes/${b.classId}`} className="text-[var(--color-accent-text)] hover:underline">
                     {b.className}
                   </Link>
-                  <span className="text-xs uppercase">{b.status}</span>
+                  <span className="text-xs">{b.status}</span>
                 </li>
               ))}
             </ul>
@@ -959,7 +973,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
               </p>
             </div>
             <Link href="/settings/integrations" className="text-xs font-medium text-[var(--color-accent-text)] hover:underline">
-              Integration settings →
+              Integration settings
             </Link>
           </div>
 
@@ -1180,21 +1194,15 @@ function DemoMemberDetailView({ id }: { id: string }) {
         subtitle={`${member.memberCode} · ${member.phone ?? "No phone"} · ${member.email ?? "No email"}`}
         backHref="/members"
         backLabel="Students"
+        status={<MemberStatusBadge status={derivedStatus} />}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <MemberStatusBadge status={derivedStatus} />
-            <Button asChild variant="secondary">
-              <Link href={`/members/${member.id}/history`}>History</Link>
-            </Button>
-          </div>
+          <Button asChild variant="secondary">
+            <Link href={`/members/${member.id}/history`}>History</Link>
+          </Button>
         }
       />
 
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Toast onClose={() => setFeedback(null)}>{feedback}</Toast>
 
       {paidInvoiceDoc ? (
         <PaidInvoiceReceiptCard doc={paidInvoiceDoc} onDismiss={() => setPaidInvoiceDoc(null)} />
@@ -1204,7 +1212,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
         <Card className="no-print space-y-4 border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)]/25">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-[var(--color-accent-text)] uppercase">
+              <p className="text-xs font-semibold text-[var(--color-accent-text)]">
                 {enrolledParam ? "Enrolment Confirmed · Payment Pending" : "Outstanding Balance Due"}
               </p>
               <p className="mt-0.5 text-sm font-semibold text-[var(--color-text-primary)]">
@@ -1436,7 +1444,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
 
           {currentMs && (currentMs.status === "active" || currentMs.status === "expired") ? (
             <div className="border-t border-[var(--color-border)] pt-3">
-              <p className="mb-2 text-xs font-semibold uppercase text-[var(--color-text-secondary)]">Quick renew</p>
+              <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">Quick renew</p>
               <div className="flex flex-wrap gap-2">
                 <select
                   aria-label="Renewal plan"
@@ -1542,7 +1550,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                   const t = state.trainers.find((tr) => tr.id === a.trainerId);
                   return (
                     <li key={a.id}>
-                      {t?.name ?? a.trainerId}: {a.assignedFrom} → {a.assignedTo ?? "Present"}
+                      {t?.name ?? a.trainerId}: {a.assignedFrom} – {a.assignedTo ?? "Present"}
                     </li>
                   );
                 })}
@@ -1582,7 +1590,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                     <Link href={`/classes/${b.classId}`} className="text-[var(--color-accent)] hover:underline">
                       {cls?.name ?? b.classId}
                     </Link>
-                    <span className="text-xs uppercase">{b.status}</span>
+                    <span className="text-xs">{b.status}</span>
                   </li>
                 );
               })}

@@ -17,7 +17,7 @@ import {
 import { logoThemeTokens } from "@/lib/theme/logo-palette";
 import { useBrand } from "@/lib/brand/brand-context";
 
-export type StaticAccentPreset = "violet" | "emerald" | "sky" | "amber" | "rose";
+export type StaticAccentPreset = "blue" | "violet" | "emerald" | "sky" | "amber" | "rose";
 /** "logo" presets take their colours from the academy logo (seed 1, 2 or 3). */
 export type LogoAccentPreset = "logo" | "logo-2" | "logo-3";
 export type AccentPreset = StaticAccentPreset | LogoAccentPreset;
@@ -133,7 +133,7 @@ export const DEFAULT_QUICK_ACTION_HREFS = [
 export function createDefaultPreferences(): WorkspacePreferences {
   return {
     version: 1,
-    // Follows the academy logo once one is uploaded; violet until then.
+    // Follows the academy logo once one is uploaded; blue until then.
     accentPreset: "logo",
     theme: createDefaultThemeAppearance(),
     brandTagline: "",
@@ -330,11 +330,31 @@ export const ACCENT_PRESET_TOKENS: Record<
     light: ThemeColors;
   }
 > = {
-  violet: {
-    label: "Lavender Violet (Default)",
-    swatch: "#8B7FE8",
+  blue: {
+    label: "Cobalt Blue (Default)",
+    swatch: "#2457E6",
     dark: {},
     light: {},
+  },
+  violet: {
+    label: "Lavender Violet",
+    swatch: "#8B7FE8",
+    dark: {
+      accent: "#D9CFFF",
+      "accent-ink": "#171422",
+      "accent-hover": "#E6DFFF",
+      "accent-tint": "#7C6FD6",
+      "accent-text": "#C5B9FF",
+      chart: "#D9CFFF",
+    },
+    light: {
+      accent: "#5B4FD6",
+      "accent-ink": "#FFFFFF",
+      "accent-hover": "#4A3EC4",
+      "accent-tint": "#5B4FD6",
+      "accent-text": "#4B3EC4",
+      chart: "#5B4FD6",
+    },
   },
   emerald: {
     label: "Performance Emerald",

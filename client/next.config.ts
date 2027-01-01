@@ -52,6 +52,7 @@ const LIVE_PERMISSIONS = { key: "Permissions-Policy", value: "camera=(self), mic
 
 const nextConfig: NextConfig = {
   ...(process.env.FORGE_NEXT_DIST_DIR ? { distDir: process.env.FORGE_NEXT_DIST_DIR } : {}),
+  devIndicators: false,
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   reactStrictMode: true,
   poweredByHeader: false,

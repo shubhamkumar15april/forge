@@ -1,8 +1,11 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import Link from "next/link";
 import { Card, CardTitle } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SkeletonCards } from "@/components/ui/skeleton";
+import { SummaryCard } from "@/components/ui/summary-card";
 import { ColumnChart, HeatMap, LineChart, RankedBars, type Point } from "@/components/analytics/charts";
 import { demoAnalytics } from "@/demo/analytics";
 import { share, type Analytics } from "@/lib/analytics";
@@ -19,15 +22,23 @@ const ORANGE = "var(--color-chart-2)";
 const GREEN = "var(--color-chart-3)";
 const GREY = "var(--color-border-strong)";
 
-function Tile({ label, value, note, change, href }: { label: string; value: string; note?: string; change?: Change | null; href?: string }) {
+function Tile({ label, value, valueTitle, note, change, href }: { label: string; value: string; valueTitle?: string; note?: string; change?: Change | null; href?: string }) {
   const tone = change?.good === true ? "text-[var(--color-success-text)]" : change?.good === false ? "text-[var(--color-danger-text)]" : "text-[var(--color-text-secondary)]";
   return (
-    <Card className="space-y-1">
-      <p className="text-xs text-[var(--color-text-secondary)]">{href ? <Link href={href} className="hover:underline">{label}</Link> : label}</p>
-      <p className="font-display text-xl font-semibold">{value}</p>
-      {change ? <p className={cn("text-[11px]", tone)}>{change.text}</p> : null}
-      {note ? <p className="text-[11px] text-[var(--color-text-secondary)]">{note}</p> : null}
-    </Card>
+    <SummaryCard
+      label={label}
+      value={value}
+      valueTitle={valueTitle}
+      href={href}
+      hint={
+        change || note ? (
+          <span className="flex flex-col gap-0.5">
+            {change ? <span className={tone}>{change.text}</span> : null}
+            {note ? <span>{note}</span> : null}
+          </span>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -61,12 +72,12 @@ function Report({ data }: { data: Analytics }) {
   const joined = share(t.joined, t.leads);
   return (
     <div className="space-y-4">
-      <section aria-label="Key figures" className="grid grid-cols-2 gap-3 lg:grid-cols-3 xl:grid-cols-6">
+      <section aria-label="Key figures" className="stat-strip grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {data.money ? (
           <>
-            <Tile label="Collected" value={short(t.collected)} change={changeSince(t.collected, b?.collected, "good")} note={t.collected ? `${share(t.online, t.collected)}% paid online` : undefined} href="/billing" />
-            <Tile label="Spent" value={short(t.spent)} change={changeSince(t.spent, b?.spent, "bad")} note={t.refunded ? `${short(t.refunded)} refunded too` : undefined} href="/expenses" />
-            <Tile label="Overdue fees" value={short(data.overdue?.amount ?? 0)} note={`${people(data.overdue?.students ?? 0)}, as of today`} href="/billing" />
+            <Tile label="Collected" value={short(t.collected)} valueTitle={money(t.collected)} change={changeSince(t.collected, b?.collected, "good")} note={t.collected ? `${share(t.online, t.collected)}% paid online` : undefined} href="/billing" />
+            <Tile label="Spent" value={short(t.spent)} valueTitle={money(t.spent)} change={changeSince(t.spent, b?.spent, "bad")} note={t.refunded ? `${short(t.refunded)} refunded too` : undefined} href="/expenses" />
+            <Tile label="Overdue fees" value={short(data.overdue?.amount ?? 0)} valueTitle={money(data.overdue?.amount ?? 0)} note={`${people(data.overdue?.students ?? 0)}, as of today`} href="/billing" />
           </>
         ) : null}
         <Tile label="Active students" value={String(data.activeStudents ?? 0)} change={changeSince(data.activeStudents, data.activeBefore, "good")} note={`${t.newStudents} new`} href="/members" />
@@ -129,7 +140,7 @@ function Report({ data }: { data: Analytics }) {
           </table>
         </Card>
       </details>
-      <p className="text-[11px] text-[var(--color-text-secondary)]">Updated every half hour. Payments themselves show up in Billing at once.</p>
+      <p className="text-xs text-[var(--color-text-secondary)]">Updated every half hour. Payments themselves show up in Billing at once.</p>
     </div>
   );
 }
@@ -155,14 +166,14 @@ export function AnalyticsView() {
   const data = demo ? (mounted ? demoAnalytics(period) : null) : loaded;
   return (
     <div className="space-y-4">
-      <div role="group" aria-label="Period" className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-1 text-xs font-medium">
-        {PERIODS.map(([key, label]) => (
-          <button key={key} type="button" aria-pressed={period === key} onClick={() => setPeriod(key)}
-            className={cn("min-h-9 rounded-md px-3", period === key ? "bg-[var(--color-bg-surface)] font-semibold shadow-xs" : "text-[var(--color-text-secondary)]")}>{label}</button>
-        ))}
-      </div>
-      {error ? <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs text-[var(--color-danger-text)]">{error}</p> : null}
-      {!data && !error ? <div role="status" aria-label="Loading analytics" className="h-64 animate-pulse rounded-2xl bg-[var(--color-bg-surface)]" /> : null}
+      <SegmentedControl
+        label="Period"
+        value={period}
+        onChange={setPeriod}
+        options={PERIODS.map(([key, label]) => ({ value: key, label }))}
+      />
+      <Notice tone="error">{error}</Notice>
+      {!data && !error ? <SkeletonCards label="Loading analytics" cards={4} stats={6} /> : null}
       {data ? <div className={cn(data.period !== period && "opacity-60")}><Report data={data} /></div> : null}
     </div>
   );

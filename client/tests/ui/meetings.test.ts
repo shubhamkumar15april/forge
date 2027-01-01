@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { remindersFor } from "../../../student-app/src/lib/reminders";
+import { remindersFor } from "../../student-app/src/lib/reminders";
 import { recordingName } from "@/lib/meetings/folder";
 import { arrange, fitGrid, pageOf, pageSize, recordScene } from "@/lib/meetings/layout";
 import { bestLayer, cameraLayers, codecOrder, pickCodec, screenLayers, tuneOpus, tuneParts } from "@/lib/meetings/quality";

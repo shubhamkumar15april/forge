@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, HelpCircle, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { getForgeMode } from "@/lib/data/mode";
 import { useBrand } from "@/lib/brand/brand-context";
@@ -169,7 +171,7 @@ export default function LoginPage() {
           </p>
           <Link
             href="/setup"
-            className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-[var(--color-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--color-accent-ink)]"
+            className="accent-button mt-3 inline-flex min-h-11 items-center rounded-lg px-3.5 py-2 text-xs font-semibold"
           >
             Go to initial setup
           </Link>
@@ -187,7 +189,7 @@ export default function LoginPage() {
               <>
                 <div>
                   <label htmlFor="login-email" className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
-                    Email (required)
+                    Email<RequiredMark />
                   </label>
                   <input
                     id="login-email"
@@ -197,13 +199,13 @@ export default function LoginPage() {
                     placeholder="name@company.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm"
+                    className="field w-full"
                   />
                 </div>
 
                 <div>
                   <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
-                    Password (required)
+                    Password<RequiredMark />
                   </label>
                   <div className="relative">
                     <input
@@ -214,7 +216,7 @@ export default function LoginPage() {
                       placeholder="Enter your password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="min-h-11 w-full rounded-lg border border-[var(--color-border)] py-2 pr-11 pl-3 text-sm"
+                      className="field w-full pr-11"
                     />
                     <button
                       type="button"
@@ -233,13 +235,9 @@ export default function LoginPage() {
               </p>
             )}
 
-            {error ? (
-              <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
-                {error}
-              </p>
-            ) : null}
+            <Notice tone="error">{error}</Notice>
 
-            <Button type="submit" allowOffline={mode === "demo"} disabled={submitting} className="w-full">
+            <Button type="submit" allowOffline={mode === "demo"} loading={submitting} className="w-full">
               {submitting ? "Signing in..." : mode === "demo" ? "Open Demo Overview" : "Sign in"}
             </Button>
           </form>
@@ -265,7 +263,7 @@ export default function LoginPage() {
                   value={mfaCode}
                   onChange={(e) => setMfaCode(e.target.value)}
                   placeholder="123456"
-                  className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 font-mono text-sm tracking-widest"
+                  className="field w-full font-mono tracking-widest"
                 />
               </div>
             ) : (
@@ -280,18 +278,14 @@ export default function LoginPage() {
                   value={recoveryCode}
                   onChange={(e) => setRecoveryCode(e.target.value)}
                   placeholder="ABCD-1234"
-                  className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 font-mono text-sm"
+                  className="field w-full font-mono"
                 />
               </div>
             )}
 
-            {error ? (
-              <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
-                {error}
-              </p>
-            ) : null}
+            <Notice tone="error">{error}</Notice>
 
-            <Button type="submit" disabled={submitting} className="w-full">
+            <Button type="submit" loading={submitting} className="w-full">
               {submitting ? "Verifying..." : "Verify & complete sign-in"}
             </Button>
 

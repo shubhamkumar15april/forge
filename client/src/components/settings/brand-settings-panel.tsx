@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import { ImagePlus, Loader2, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { useBrand } from "@/lib/brand/brand-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { compressLogo, extractLogoSeeds, readLogoPixels } from "@/lib/theme/logo-palette";
@@ -64,7 +65,7 @@ export function BrandSettingsPanel({ canEdit }: { canEdit: boolean }) {
   }
 
   return (
-    <section aria-labelledby="brand-heading" className="space-y-4 rounded-2xl border border-[var(--color-border)] p-3 sm:p-4">
+    <section aria-labelledby="brand-heading" className="space-y-4 border-t border-[var(--color-border)] pt-5">
       <div>
         <h3 id="brand-heading" className="text-sm font-semibold">Academy brand</h3>
         <p className="mt-1 text-xs text-[var(--color-text-secondary)]">
@@ -130,7 +131,7 @@ export function BrandSettingsPanel({ canEdit }: { canEdit: boolean }) {
               maxLength={60}
               disabled={!canEdit}
               onChange={(event) => setName(event.target.value)}
-              className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm disabled:opacity-70"
+              className="field disabled:opacity-70"
             />
           </div>
           <div>
@@ -141,7 +142,7 @@ export function BrandSettingsPanel({ canEdit }: { canEdit: boolean }) {
               maxLength={80}
               disabled={!canEdit}
               onChange={(event) => setTagline(event.target.value)}
-              className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm disabled:opacity-70"
+              className="field disabled:opacity-70"
             />
           </div>
           {brand.palette.length ? (
@@ -167,11 +168,7 @@ export function BrandSettingsPanel({ canEdit }: { canEdit: boolean }) {
               Save brand
             </Button>
           ) : null}
-          {message ? (
-            <p role="status" className={message.tone === "ok" ? "text-xs text-[var(--color-success-text)]" : "text-xs text-[var(--color-danger-text)]"}>
-              {message.text}
-            </p>
-          ) : null}
+          <Notice tone={message?.tone === "ok" ? "success" : "error"}>{message?.text}</Notice>
         </div>
       </div>
     </section>

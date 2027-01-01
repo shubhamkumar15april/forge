@@ -19,6 +19,7 @@ coverage/
 *.log
 .DS_Store
 Thumbs.db
+temp/
 
 # Student app builds (npm run app:build, npm run app:android)
 client/.open-next/

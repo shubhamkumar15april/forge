@@ -4,6 +4,7 @@ import React from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import { LINK_ICONS, SECTION_TYPES, isLinkUrl, type AppLink, type AppMotion, type AppSection, type AppSettings } from "@/lib/student-app/config";
 import { AnimationField, Field, hintClass, inputClass, type FieldContext } from "./fields";
 
@@ -75,8 +76,8 @@ export function MotionDesigner({ value, onChange, context }: { value: AppMotion;
         <AnimationField id="motion-opening" label="When the app opens" value={value.opening} onChange={(opening) => set({ opening })} context={context} />
         <AnimationField id="motion-celebrate" label="When a student taps “I'm coming”" value={value.celebrate} onChange={(celebrate) => set({ celebrate })} context={context} />
         <Field id="motion-banner" label="Change banner every (seconds)" hint="0 means students swipe by hand.">
-          <input id="motion-banner" type="number" min={0} max={30} className={inputClass} value={value.bannerSeconds}
-            onChange={(e) => set({ bannerSeconds: Math.min(30, Math.max(0, Math.round(Number(e.target.value) || 0))) })} />
+          <WholeNumberInput id="motion-banner" unit="sec" className={inputClass} value={String(value.bannerSeconds)}
+            onValueChange={(raw) => set({ bannerSeconds: raw === "" ? 0 : Math.min(30, Math.max(0, Number(raw))) })} />
         </Field>
       </div>
       <p className={hintClass}>Students who turn on “Reduce motion” on their phone see the app without these.</p>

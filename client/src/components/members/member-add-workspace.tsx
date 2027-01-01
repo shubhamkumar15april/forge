@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { AlertTriangle, CheckCircle2, Search, ShieldAlert, UserPlus } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { NEW_STUDENT_CHOICES, NewStudentOptions, rememberLoginResult } from "@/components/members/new-student-options";
 import { EMPTY_PROFILE, Field, PictureField, profileBody, ProfileFields } from "@/components/members/student-fields";
@@ -504,7 +505,7 @@ export function MemberAddWorkspace({
                     </Field>
                     {discountMode === "custom" ? (
                       <Field id="discount-times" label="Number of payments">
-                        <input id="discount-times" type="number" min={1} max={1200} value={discountTimes} onChange={(e) => setDiscountTimes(e.target.value)} className={inputClass} />
+                        <WholeNumberInput id="discount-times" value={discountTimes} onValueChange={setDiscountTimes} className={inputClass} />
                       </Field>
                     ) : null}
                   </div>
@@ -647,8 +648,8 @@ export function MemberAddWorkspace({
                       <span
                         className={
                           match.phoneConflict
-                            ? "rounded-full bg-[var(--color-danger-bg)] px-2 py-0.5 text-[11px] font-semibold text-[var(--color-danger-text)]"
-                            : "rounded-full bg-[var(--color-warning)]/15 px-2 py-0.5 text-[11px] font-medium text-[var(--color-warning-text)]"
+                            ? "rounded-full bg-[var(--color-danger-bg)] px-2 py-0.5 text-xs font-semibold text-[var(--color-danger-text)]"
+                            : "rounded-full bg-[var(--color-warning)]/15 px-2 py-0.5 text-xs font-medium text-[var(--color-warning-text)]"
                         }
                       >
                         {match.matchReason}

@@ -3,9 +3,16 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { DoorOpen, RefreshCw, ShieldBan, ShieldCheck, Trash2 } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { Avatar } from "@/components/ui/avatar";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines } from "@/components/ui/skeleton";
 import { StatusBadge, type ForgeStatusTone } from "@/components/ui/status-badge";
+import { TableRegion } from "@/components/ui/table-region";
+import { Toast } from "@/components/ui/toast";
+import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import { useSession } from "@/lib/auth/session-context";
 import { useDemoStore } from "@/demo/demo-store";
 import { formatWeekdays, WEEKDAYS } from "@/lib/dance/dance-api";
@@ -24,7 +31,7 @@ import { can } from "@/lib/access/permissions";
 
 type Tab = "students" | "rules" | "overrides" | "branches";
 
-const inputClass = "min-h-11 w-full rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm";
+const inputClass = "field field-sm w-full";
 const labelClass = "mb-1 block text-xs font-semibold";
 
 function errorText(error: unknown, fallback: string) {
@@ -147,14 +154,14 @@ export default function AccessPage() {
         subtitle="Who the biometric door lets in right now: class times, fee deadlines and staff overrides"
       />
 
-      {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
-      {notice ? <p role="status" className="rounded-lg bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">{notice}</p> : null}
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setNotice(null)}>{notice}</Toast>
 
       {summary && !summary.policy.enabled ? (
-        <p className="rounded-lg border border-[var(--color-warning)]/30 bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning-text)]">
+        <Notice tone="warning">
           Fee and class-time rules are off for this branch. Students are allowed while their fee plan is active.
           {canManage ? " Turn the rules on in the Rules tab." : " Ask a branch admin to turn them on."}
-        </p>
+        </Notice>
       ) : null}
 
       <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
@@ -182,10 +189,17 @@ export default function AccessPage() {
         </p>
       ) : null}
 
-      <div role="tablist" aria-label="Access sections" className="flex flex-wrap gap-2">
+      <div role="tablist" aria-label="Access sections" className="tab-bar">
         {tabs.map((t) => (
-          <button key={t.key} role="tab" type="button" aria-selected={tab === t.key} onClick={() => setTab(t.key)}
-            className={`min-h-11 rounded-lg border px-4 text-sm font-medium ${tab === t.key ? "border-[var(--color-accent)] bg-[var(--color-accent-soft)]" : "border-[var(--color-border)]"}`}>
+          <button
+            key={t.key}
+            role="tab"
+            type="button"
+            aria-selected={tab === t.key}
+            aria-current={tab === t.key ? "true" : undefined}
+            onClick={() => setTab(t.key)}
+            className="tab-link shrink-0"
+          >
             {t.label}
           </button>
         ))}
@@ -223,9 +237,12 @@ export default function AccessPage() {
                   <li key={r.id}>
                     <button type="button" onClick={() => void openMember(r)}
                       className="flex w-full flex-wrap items-center justify-between gap-2 rounded-lg px-2 py-3 text-left hover:bg-[var(--color-bg-hover)]">
-                      <span>
-                        <span className="block text-sm font-semibold">{r.name} <span className="text-xs font-normal text-[var(--color-text-secondary)]">{r.memberCode}</span></span>
-                        <span className="block text-xs text-[var(--color-text-secondary)]">{r.reason}</span>
+                      <span className="flex min-w-0 items-center gap-3">
+                        <Avatar name={r.name} />
+                        <span className="min-w-0">
+                          <span className="block text-sm font-semibold">{r.name} <span className="text-xs font-normal text-[var(--color-text-secondary)]">{r.memberCode}</span></span>
+                          <span className="block text-xs text-[var(--color-text-secondary)]">{r.reason}</span>
+                        </span>
                       </span>
                       <StatusBadge tone={tone(r)} label={ACCESS_CODE_LABELS[r.code] ?? r.code} />
                     </button>
@@ -421,7 +438,7 @@ function MemberPanel({ detail, name, busy, canManage, onClose, onCheck, onOverri
             ))}
           </ul>
         </div>
-      ) : <p className="text-xs text-[var(--color-text-secondary)]">Not enrolled on a biometric device yet (Settings → Integrations).</p>}
+      ) : <p className="text-xs text-[var(--color-text-secondary)]">Not enrolled on a biometric device yet (Settings / Integrations).</p>}
     </Card>
   );
 }
@@ -439,17 +456,17 @@ function RulesPanel({ api, canManage, onSaved }: { api: Api; canManage: boolean;
     return () => { active = false; };
   }, [api]);
 
-  if (!policy) return <Card>{error ? <p role="alert" className="text-sm text-[var(--color-danger-text)]">{error}</p> : <p className="text-sm">Loading…</p>}</Card>;
+  if (!policy) return <Card>{error ? <Notice tone="error">{error}</Notice> : <SkeletonLines label="Loading rules" />}</Card>;
   const set = <K extends keyof AccessPolicy>(key: K, value: AccessPolicy[K]) => setPolicy({ ...policy, [key]: value });
-  const num = (key: "feeOverdueDays" | "earlyEntryMinutes" | "lateExitMinutes", max: number) => (
-    <input type="number" id={`policy-${key}`} min={0} max={max} disabled={!canManage} className={inputClass} value={policy[key]}
-      onChange={(e) => set(key, Math.max(0, Math.min(max, e.currentTarget.valueAsNumber || 0)))} />
+  const num = (key: "feeOverdueDays" | "earlyEntryMinutes" | "lateExitMinutes", max: number, unit: string) => (
+    <WholeNumberInput id={`policy-${key}`} disabled={!canManage} unit={unit} className={inputClass} value={String(policy[key])}
+      onValueChange={(v) => set(key, Math.max(0, Math.min(max, v === "" ? 0 : Number(v))))} />
   );
 
   return (
     <Card className="max-w-2xl space-y-5">
       <CardTitle>Door access rules for this branch</CardTitle>
-      {error ? <p role="alert" className="text-sm text-[var(--color-danger-text)]">{error}</p> : null}
+      <Notice tone="error">{error}</Notice>
       <label className="flex items-start gap-3 text-sm">
         <input type="checkbox" className="mt-1" disabled={!canManage} checked={policy.enabled} onChange={(e) => set("enabled", e.target.checked)} />
         <span><span className="font-semibold">Use fee and class-time rules</span><span className="block text-xs text-[var(--color-text-secondary)]">When off, a student is allowed whenever their fee plan is active. Staff overrides always work.</span></span>
@@ -461,7 +478,7 @@ function RulesPanel({ api, canManage, onSaved }: { api: Api; canManage: boolean;
         </label>
         <div className="max-w-xs">
           <label htmlFor="policy-feeOverdueDays" className={labelClass}>Days after the due date before blocking</label>
-          {num("feeOverdueDays", 90)}
+          {num("feeOverdueDays", 90, "days")}
         </div>
       </fieldset>
       <fieldset className="space-y-2" disabled={!policy.enabled}>
@@ -470,8 +487,8 @@ function RulesPanel({ api, canManage, onSaved }: { api: Api; canManage: boolean;
           <span><span className="font-semibold">Only allow entry around class time</span><span className="block text-xs text-[var(--color-text-secondary)]">Uses each student&apos;s batch days and times, or their own times if set.</span></span>
         </label>
         <div className="grid max-w-md grid-cols-2 gap-3">
-          <div><label htmlFor="policy-earlyEntryMinutes" className={labelClass}>Minutes early</label>{num("earlyEntryMinutes", 120)}</div>
-          <div><label htmlFor="policy-lateExitMinutes" className={labelClass}>Minutes after class</label>{num("lateExitMinutes", 120)}</div>
+          <div><label htmlFor="policy-earlyEntryMinutes" className={labelClass}>Minutes early</label>{num("earlyEntryMinutes", 120, "min")}</div>
+          <div><label htmlFor="policy-lateExitMinutes" className={labelClass}>Minutes after class</label>{num("lateExitMinutes", 120, "min")}</div>
         </div>
       </fieldset>
       <div className="max-w-md">
@@ -504,20 +521,25 @@ function OverridesPanel({ api, onRevoked }: { api: Api; onRevoked: () => void })
   return (
     <Card className="space-y-3">
       <CardTitle>Active staff overrides</CardTitle>
-      {error ? <p role="alert" className="text-sm text-[var(--color-danger-text)]">{error}</p> : null}
-      {items?.length ? (
+      <Notice tone="error">{error}</Notice>
+      {!items ? (
+        <SkeletonLines label="Loading overrides" />
+      ) : items.length ? (
         <ul className="divide-y divide-[var(--color-border)] text-sm">
           {items.map((o) => (
             <li key={o.id} className="flex flex-wrap items-center justify-between gap-2 py-2">
-              <span>
-                <span className="font-semibold">{o.memberName}</span> <span className="text-xs text-[var(--color-text-secondary)]">{o.memberCode}</span>
-                <span className="block text-xs text-[var(--color-text-secondary)]">{o.kind === "allow" ? "Allowed" : "Blocked"} until {o.endsAt ? when(o.endsAt) : "removed"} · {o.reason} · by {o.createdBy}</span>
+              <span className="flex items-center gap-2.5">
+                <Avatar name={o.memberName ?? "Student"} />
+                <span>
+                  <span className="font-semibold">{o.memberName}</span> <span className="text-xs text-[var(--color-text-secondary)]">{o.memberCode}</span>
+                  <span className="block text-xs text-[var(--color-text-secondary)]">{o.kind === "allow" ? "Allowed" : "Blocked"} until {o.endsAt ? when(o.endsAt) : "removed"} · {o.reason} · by {o.createdBy}</span>
+                </span>
               </span>
               <Button type="button" size="sm" variant="ghost" onClick={() => void api.revokeOverride(o.id).then(() => { onRevoked(); return load(); }).catch((e) => setError(errorText(e, "Could not end override.")))}>End now</Button>
             </li>
           ))}
         </ul>
-      ) : <p className="text-sm text-[var(--color-text-secondary)]">{items ? "No active overrides." : "Loading…"}</p>}
+      ) : <EmptyState title="No active overrides" />}
     </Card>
   );
 }
@@ -532,30 +554,32 @@ function BranchesPanel({ api }: { api: Api }) {
     return () => { active = false; };
   }, [api]);
   return (
-    <Card className="space-y-3 overflow-x-auto">
+    <Card className="space-y-3">
       <CardTitle>All branches</CardTitle>
-      {error ? <p role="alert" className="text-sm text-[var(--color-danger-text)]">{error}</p> : null}
-      <table className="w-full min-w-[640px] text-left text-sm">
-        <thead className="text-xs text-[var(--color-text-secondary)]">
-          <tr><th className="py-2">Branch</th><th>Rules</th><th>Allowed</th><th>Blocked</th><th>Fees overdue</th><th>Overrides</th><th>Devices</th><th></th></tr>
-        </thead>
-        <tbody className="divide-y divide-[var(--color-border)]">
-          {(items ?? []).map((b) => (
-            <tr key={b.id}>
-              <td className="py-2 font-semibold">{b.name}</td>
-              <td>{b.rulesEnabled ? "On" : "Off"}</td>
-              <td className="tabular-nums">{b.allowed}</td>
-              <td className="tabular-nums">{b.blocked}</td>
-              <td className="tabular-nums">{b.feeOverdue}</td>
-              <td className="tabular-nums">{b.manualAllow + b.manualBlock}</td>
-              <td className="tabular-nums">{b.devices}{b.syncFailures ? ` (${b.syncFailures} failed)` : ""}</td>
-              <td>{b.isCurrent ? <span className="text-xs text-[var(--color-text-secondary)]">Current</span> : api.demo ? null : (
-                <Button type="button" size="sm" variant="ghost" onClick={() => void switchBranch(b.id).then(() => window.location.reload())}>Open</Button>
-              )}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <Notice tone="error">{error}</Notice>
+      <TableRegion label="All branches access summary">
+        <table className="data-table w-full text-left text-sm">
+          <thead>
+            <tr><th className="py-2">Branch</th><th>Rules</th><th className="text-right">Allowed</th><th className="text-right">Blocked</th><th className="text-right">Fees overdue</th><th className="text-right">Overrides</th><th className="text-right">Devices</th><th></th></tr>
+          </thead>
+          <tbody>
+            {(items ?? []).map((b) => (
+              <tr key={b.id} className="stack-row">
+                <td className="cell-primary py-2 font-semibold">{b.name}</td>
+                <td data-label="Rules">{b.rulesEnabled ? "On" : "Off"}</td>
+                <td data-label="Allowed" className="tabular-nums sm:text-right">{b.allowed}</td>
+                <td data-label="Blocked" className="tabular-nums sm:text-right">{b.blocked}</td>
+                <td data-label="Fees overdue" className="tabular-nums sm:text-right">{b.feeOverdue}</td>
+                <td data-label="Overrides" className="tabular-nums sm:text-right">{b.manualAllow + b.manualBlock}</td>
+                <td data-label="Devices" className="tabular-nums sm:text-right">{b.devices}{b.syncFailures ? ` (${b.syncFailures} failed)` : ""}</td>
+                <td data-label="Action" className="sm:text-right">{b.isCurrent ? <span className="text-xs text-[var(--color-text-secondary)]">Current</span> : api.demo ? null : (
+                  <Button type="button" size="sm" variant="ghost" onClick={() => void switchBranch(b.id).then(() => window.location.reload())}>Open</Button>
+                )}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </TableRegion>
     </Card>
   );
 }

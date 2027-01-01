@@ -4,10 +4,6 @@ import "@fontsource/inter/400.css";
 import "@fontsource/inter/500.css";
 import "@fontsource/inter/600.css";
 import "@fontsource/inter/700.css";
-import "@fontsource/plus-jakarta-sans/500.css";
-import "@fontsource/plus-jakarta-sans/600.css";
-import "@fontsource/plus-jakarta-sans/700.css";
-import "@fontsource/plus-jakarta-sans/800.css";
 import "@/styles/globals.css";
 import { SessionProvider } from "@/lib/auth/session-context";
 import { AppShell } from "@/components/layout/app-shell";
@@ -15,6 +11,7 @@ import { DemoStoreProvider } from "@/demo/demo-store";
 import { ThemeProvider } from "@/lib/theme/theme-context";
 import { CustomizationProvider } from "@/lib/customization/preferences";
 import { BrandProvider } from "@/lib/brand/brand-context";
+import { FormErrors } from "@/components/ui/form-errors";
 
 export const metadata: Metadata = {
   title: {
@@ -39,7 +36,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#16161C",
+  themeColor: "#0A0D14",
 };
 
 const THEME_INIT_SCRIPT = `
@@ -64,6 +61,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <DemoStoreProvider>
               <BrandProvider>
                 <CustomizationProvider>
+                  <FormErrors />
                   <AppShell>{children}</AppShell>
                 </CustomizationProvider>
               </BrandProvider>

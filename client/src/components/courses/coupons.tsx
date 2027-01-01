@@ -5,7 +5,10 @@ import { Pencil, Plus, Trash2 } from "lucide-react";
 import { Field, inputClass } from "@/components/student-app/fields";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { SkeletonLines } from "@/components/ui/skeleton";
 import { StatusBadge, type ForgeStatusTone } from "@/components/ui/status-badge";
+import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import type { AdminCoupon, AdminCourse, CouponInput, CoursesApi } from "@/lib/courses/admin-api";
 import { cleanCode, COUPON_CODE } from "@/lib/courses/shared";
 import { formatMoneyMinor } from "@/lib/format";
@@ -49,8 +52,11 @@ export function Coupons({ api, courses, currency, zone, busy, run, onError }: {
         <CardTitle>Coupons</CardTitle>
         <Button type="button" onClick={() => setDraft({ existing: null })}><Plus className="size-4" aria-hidden="true" />New coupon</Button>
       </div>
-      {!coupons ? <p className="text-sm text-[var(--color-text-secondary)]">Loading…</p> : !coupons.length ? (
-        <p className="text-sm text-[var(--color-text-secondary)]">A coupon takes a percentage or an amount off the price. Each student can use it once.</p>
+      {!coupons ? <SkeletonLines label="coupons" lines={3} /> : !coupons.length ? (
+        <EmptyState
+          title="No coupons yet"
+          description="A coupon takes a percentage or an amount off the price. Each student can use it once."
+        />
       ) : (
         <ul className="divide-y divide-[var(--color-border)]">
           {coupons.map((c) => (
@@ -111,7 +117,7 @@ function CouponForm({ existing, courses, currency, zone, busy, onSave, onCancel,
         <Field id="coupon-off" label={kind === "percent" ? "Percent off" : `Amount off (${currency})`}><input id="coupon-off" required inputMode="decimal" value={off} onChange={(e) => setOff(e.target.value)} className={inputClass} /></Field>
         <Field id="coupon-start" label="Starts"><input id="coupon-start" type="datetime-local" required value={toField(startsAt, zone)} onChange={(e) => { if (e.target.value) setStartsAt(fromField(e.target.value, zone)); }} className={inputClass} /></Field>
         <Field id="coupon-end" label="Ends (optional)"><input id="coupon-end" type="datetime-local" value={toField(endsAt, zone)} onChange={(e) => setEndsAt(e.target.value ? fromField(e.target.value, zone) : null)} className={inputClass} /></Field>
-        <Field id="coupon-max" label="Number of uses (optional)" hint="Each student can use it once."><input id="coupon-max" type="number" min={1} value={maxUses} onChange={(e) => setMaxUses(e.target.value)} className={inputClass} /></Field>
+        <Field id="coupon-max" label="Number of uses (optional)" hint="Each student can use it once."><WholeNumberInput id="coupon-max" value={maxUses} onValueChange={setMaxUses} className={inputClass} /></Field>
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">
           <Button type="submit" loading={busy}>Save coupon</Button>
           <Button type="button" variant="ghost" disabled={busy} onClick={onCancel}>Cancel</Button>

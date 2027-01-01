@@ -8,14 +8,17 @@ import { DailySummaryView } from "@/components/notifications/daily-summary-view"
 import { DeviceAlerts } from "@/components/notifications/device-alerts";
 import { NotificationLine, notificationHref } from "@/components/notifications/notification-line";
 import { NotificationSettings } from "@/components/notifications/notification-settings";
-import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SkeletonLines, SkeletonRows } from "@/components/ui/skeleton";
 import { demoNotifications } from "@/demo/notifications";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
 import { useDemoStore } from "@/demo/demo-store";
 import type { NotificationPage, StaffNotification } from "@/lib/notifications";
-import { cn } from "@/lib/utils";
 import { useMounted } from "@/lib/use-mounted";
 
 type Kind = "" | "daily_summary";
@@ -37,8 +40,8 @@ function OneNotification({ id }: { id: string }) {
   return (
     <div className="space-y-4">
       <PageHeader title={item?.kind === "daily_summary" || !item ? "Nightly summary" : "Notification"} backHref="/notifications" backLabel="Notifications" />
-      {error ? <p role="alert" className="text-xs text-[var(--color-danger-text)]">{error}</p> : null}
-      {!item && !error ? <div role="status" aria-label="Loading" className="h-40 animate-pulse rounded-xl bg-[var(--color-bg-subtle)]" /> : null}
+      <Notice tone="error">{error}</Notice>
+      {!item && !error ? <SkeletonLines label="Loading notification" lines={5} /> : null}
       {item?.kind === "daily_summary" && item.data ? <DailySummaryView item={item} /> : item ? <Card><NotificationLine item={item} unread={false} /></Card> : null}
     </div>
   );
@@ -99,16 +102,24 @@ function AllNotifications() {
     <div className="space-y-4">
       <PageHeader title="Notifications" subtitle="Every payment as it arrives, and one summary each night" />
       <div className="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <Card>
-          <div role="group" aria-label="Show" className="mb-2 inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-1 text-xs font-medium">
-            {([["", "Everything"], ["daily_summary", "Nightly summaries"]] as const).map(([key, label]) => (
-              <button key={key} type="button" aria-pressed={kind === key} onClick={() => setKind(key)}
-                className={cn("min-h-9 rounded-md px-3", kind === key ? "bg-[var(--color-bg-surface)] font-semibold shadow-xs" : "text-[var(--color-text-secondary)]")}>{label}</button>
-            ))}
-          </div>
-          {error ? <p role="alert" className="text-xs text-[var(--color-danger-text)]">{error}</p> : null}
-          {!page && !error ? <div role="status" aria-label="Loading" className="h-32 animate-pulse rounded-xl bg-[var(--color-bg-subtle)]" /> : null}
-          {page?.items.length === 0 ? <p className="py-6 text-center text-xs text-[var(--color-text-secondary)]">{kind ? "The first summary arrives tonight." : "Nothing yet. Payments will show up here as they arrive."}</p> : null}
+        <Card className="space-y-3">
+          <SegmentedControl
+            label="Show"
+            value={kind}
+            onChange={setKind}
+            options={[
+              { value: "", label: "Everything" },
+              { value: "daily_summary", label: "Nightly summaries" },
+            ]}
+          />
+          <Notice tone="error">{error}</Notice>
+          {!page && !error ? <SkeletonRows label="Loading notifications" rows={4} /> : null}
+          {page?.items.length === 0 ? (
+            <EmptyState
+              title={kind ? "No nightly summaries yet" : "No notifications yet"}
+              description={kind ? "The first summary arrives tonight." : "Payments will show up here as they arrive."}
+            />
+          ) : null}
           <ul className="divide-y divide-[var(--color-border)]">
             {page?.items.map((item) => (
               <li key={item.id}>
@@ -118,7 +129,13 @@ function AllNotifications() {
               </li>
             ))}
           </ul>
-          {page?.nextCursor ? <div className="flex justify-center border-t border-[var(--color-border)] pt-3"><Button type="button" size="sm" variant="secondary" loading={busy} onClick={() => void more()}>Load more</Button></div> : null}
+          <ListFooter
+            shown={page?.items.length ?? 0}
+            hasMore={Boolean(page?.nextCursor)}
+            loading={busy}
+            onMore={() => void more()}
+            label="Load more"
+          />
         </Card>
         <div className="space-y-4">
           <DeviceAlerts />

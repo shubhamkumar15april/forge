@@ -2,6 +2,7 @@
 
 import { useState, useSyncExternalStore } from "react";
 import { Check, ChevronDown, CircleHelp, LayoutGrid, RotateCcw, Users } from "lucide-react";
+import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   ACCENT_PRESET_TOKENS,
@@ -100,7 +101,7 @@ function ThemeColorField({
           autoComplete="off"
           spellCheck={false}
           maxLength={7}
-          className="h-10 w-full min-w-0 rounded-lg border border-[var(--color-border)] px-2 font-mono text-xs"
+          className="field field-sm w-full min-w-0 font-mono text-xs"
         />
         <button
           type="button"
@@ -119,7 +120,7 @@ function ThemeColorField({
       </div>
       {invalid ? (
         <p id={`${fieldId}-error`} className="text-xs text-[var(--color-danger-text)]">
-          Enter a hex color like #5B4FD6.
+          Enter a hex color like #2457E6.
         </p>
       ) : null}
     </div>
@@ -139,7 +140,7 @@ function ThemePreview() {
           <CircleHelp className="size-3.5" />
         </div>
         <div className="p-3">
-          <div className="glass-panel space-y-2 rounded-xl border border-[var(--color-border)] p-3">
+          <div className="space-y-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3">
             <p className="font-display text-sm font-bold">Studio Desk</p>
             <p className="text-xs text-[var(--color-text-secondary)]">Front desk check-in</p>
             <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -214,7 +215,7 @@ export function ThemeControls() {
     }));
 
   return (
-    <section aria-labelledby="theme-controls-heading" className="space-y-4 rounded-2xl border border-[var(--color-border)] p-3 sm:p-4">
+    <section aria-labelledby="theme-controls-heading" className="space-y-4 border-t border-[var(--color-border)] pt-5">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div>
           <h3 id="theme-controls-heading" className="text-sm font-semibold">Theme</h3>
@@ -244,7 +245,7 @@ export function ThemeControls() {
               id="pref-theme"
               value={mode}
               onChange={(event) => setMode(event.target.value as ForgeThemeMode)}
-              className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
+              className="field w-full"
             >
               <option value="dark">Obsidian Dark</option>
               <option value="light">Studio Light</option>
@@ -270,7 +271,7 @@ export function ThemeControls() {
               }}
               className="my-1 h-5 w-full cursor-pointer accent-[var(--color-accent)]"
             />
-            <div aria-hidden="true" className="flex justify-between text-[11px] text-[var(--color-text-secondary)]">
+            <div aria-hidden="true" className="flex justify-between text-xs text-[var(--color-text-secondary)]">
               <span>Solid</span>
               <span>More transparent</span>
             </div>
@@ -352,9 +353,9 @@ export function ThemeControls() {
       <div className="space-y-2">
         <p className="text-xs font-semibold first-letter:uppercase">{resolved} mode colors</p>
         {lowContrast ? (
-          <p role="status" className="rounded-lg bg-[var(--color-warning-bg)] p-2 text-xs text-[var(--color-warning-text)]">
+          <Notice tone="warning" className="p-2 text-xs">
             Some text and background combinations may be difficult to read.
-          </p>
+          </Notice>
         ) : null}
         {THEME_COLOR_GROUPS.map(({ label, colors }) => (
           <details key={label} className="group rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/45">

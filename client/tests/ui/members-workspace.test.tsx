@@ -67,7 +67,7 @@ describe("Members Workspace Hub & Live Duplicate Check", () => {
     expect(screen.getByText("Matching name")).toBeInTheDocument();
   });
 
-  it("renders Settings-style collapsible navigation rail and 6 quick workflow cards alongside the directory", () => {
+  it("renders merged workspace tabs and Actions menu alongside the directory", () => {
     render(
       <ThemeProvider>
         <SessionProvider>
@@ -81,14 +81,11 @@ describe("Members Workspace Hub & Live Duplicate Check", () => {
     );
 
     expect(screen.getByLabelText("Students workspace sections")).toBeInTheDocument();
-    expect(screen.getByLabelText("Filter student tools")).toBeInTheDocument();
-    expect(screen.getByLabelText("Collapse students menu")).toBeInTheDocument();
-    expect(screen.getAllByText("Add student & check").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Enrol & fee receipts").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Track attendance").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Monitor renewals").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("View account").length).toBeGreaterThanOrEqual(2);
-    expect(screen.getAllByText("Student issues").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByRole("button", { name: "Directory" })).toHaveAttribute("aria-current", "page");
+    expect(screen.getByRole("link", { name: "Fee Plans" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "View account" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: /^Student issues\b/ })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Actions" })).toBeInTheDocument();
     expect(screen.getAllByRole("link", { name: "Rohan Deshmukh" }).length).toBeGreaterThanOrEqual(1);
   });
 

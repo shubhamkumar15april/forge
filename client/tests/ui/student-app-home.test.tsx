@@ -2,8 +2,8 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { DEFAULT_MOTION, defaultSettings, type AppBanner, type AppPersonal } from "@/lib/student-app/config";
 
-vi.mock("../../../student-app/src/components", () => ({ Animation: () => null, Picture: () => null, DateTile: () => null, Empty: ({ children }: { children: React.ReactNode }) => <p>{children}</p>, SPEED: {}, Beats: () => null, initials: () => "" }));
-import { Banners, Cards, CurrentPlans } from "../../../student-app/src/blocks";
+vi.mock("../../student-app/src/components", () => ({ Animation: () => null, Picture: () => null, DateTile: () => null, Empty: ({ children }: { children: React.ReactNode }) => <p>{children}</p>, SPEED: {}, Beats: () => null, initials: () => "" }));
+import { Banners, Cards, CurrentPlans } from "../../student-app/src/blocks";
 
 afterEach(cleanup);
 const now = Date.parse("2026-12-19T06:00:00Z");

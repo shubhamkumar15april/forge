@@ -92,7 +92,7 @@ export function RoleEditor({ initial, saving, error, onSave, onCancel }: {
                     <span className={chosen.has(item.key) ? "text-[var(--color-text-primary)]" : ""}>
                       {item.label}
                       {"sensitive" in item ? (
-                        <span className="ml-1.5 rounded bg-[var(--color-warning-bg)] px-1 py-px text-[10px] text-[var(--color-warning-text)]">Sensitive</span>
+                        <span className="ml-1.5 rounded bg-[var(--color-warning-bg)] px-1 py-px text-xs text-[var(--color-warning-text)]">Sensitive</span>
                       ) : null}
                     </span>
                   </label>

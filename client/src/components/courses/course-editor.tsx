@@ -1,6 +1,7 @@
 "use client";
 
 import { PickOrType } from "@/components/ui/pick-or-type";
+import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import React, { useState } from "react";
 import { BackgroundField, Field, type FieldContext, hintClass, inputClass, PictureField } from "@/components/student-app/fields";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,7 @@ export function CourseForm({ course, currency, busy, context, onSave, onCancel }
           <textarea id="course-summary" rows={4} maxLength={4000} value={summary} onChange={(e) => setSummary(e.target.value)} className={`${inputClass} py-2`} />
         </Field>
         <Field id="course-price" label={`Price (${currency})`} hint="0 makes the course free."><input id="course-price" required inputMode="decimal" value={price} aria-invalid={price !== "" && wrong} onChange={(e) => setPrice(e.target.value)} className={inputClass} /></Field>
-        <Field id="course-days" label="Days to watch (optional)" hint="Counted from the day of buying. Empty means no end."><input id="course-days" type="number" min={1} max={3650} value={days} onChange={(e) => setDays(e.target.value)} className={inputClass} /></Field>
+        <Field id="course-days" label="Days to watch (optional)" hint="Counted from the day of buying. Empty means no end."><WholeNumberInput id="course-days" value={days} onValueChange={setDays} unit="days" className={inputClass} /></Field>
         <PictureField id="course-picture" value={imageRef} onChange={setImageRef} context={context} />
         <BackgroundField id="course-background" value={background} onChange={setBackground} />
         <div className="flex flex-wrap items-center gap-3 sm:col-span-2">

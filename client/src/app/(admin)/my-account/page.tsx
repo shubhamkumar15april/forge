@@ -18,7 +18,7 @@ export default function MyAccountPage() {
         actions={
           !mustChangePassword ? (
             <Button asChild variant="secondary">
-              <Link href="/settings">Open All Settings →</Link>
+              <Link href="/settings">Open All Settings</Link>
             </Button>
           ) : undefined
         }

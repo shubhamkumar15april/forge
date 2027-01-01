@@ -3,8 +3,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Fingerprint, Search } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { Avatar } from "@/components/ui/avatar";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { ListFooter } from "@/components/ui/list-footer";
+import { Notice } from "@/components/ui/notice";
+import { Toast } from "@/components/ui/toast";
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { useDemoStore } from "@/demo/demo-store";
 import type { DerivedMemberStatus } from "@/demo/types";
@@ -67,7 +72,8 @@ function ServerAttendanceView() {
   const [debouncedLogSearch, setDebouncedLogSearch] = useState("");
   // Worked out from the session; no dashboard call needed just for the date.
   const gymDay = authenticated ? branchDay(branchTimeZone) : "";
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+  const [actionError, setActionError] = useState<string | null>(null);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedLogSearch(logSearch.trim()), 250);
@@ -168,43 +174,43 @@ function ServerAttendanceView() {
   }, [apiFetch, attView.pageSize, authenticated, debouncedLogSearch, sourceFilter]);
 
   const selectMember = async (memberId: string) => {
-    setFeedback(null);
+    setActionError(null);
     try {
       const { data } = await apiFetch<ServerMemberBalance>(`/api/v1/members/${memberId}`);
       setSelected(data);
     } catch (err) {
-      setFeedback(err instanceof ApiProblemError ? err.message : "Failed to inspect student.");
+      setActionError(err instanceof ApiProblemError ? err.message : "Failed to inspect student.");
     }
   };
 
   const handleCheckIn = async () => {
     if (!selected) return;
-    setFeedback(null);
+    setActionError(null);
     try {
       await apiFetch("/api/v1/check-ins", {
         method: "POST",
         body: { memberId: selected.id, source: "desk" },
       });
-      setFeedback(`Checked in ${selected.firstName} ${selected.lastName}.`);
+      setToast(`Checked in ${selected.firstName} ${selected.lastName}.`);
       await loadLog();
     } catch (err) {
-      setFeedback(err instanceof ApiProblemError ? err.message : "Check-in rejected.");
+      setActionError(err instanceof ApiProblemError ? err.message : "Check-in rejected.");
     }
   };
 
   const handleOverride = async () => {
     if (!selected) return;
-    setFeedback(null);
+    setActionError(null);
     try {
       await apiFetch("/api/v1/check-ins/overrides", {
         method: "POST",
         body: { memberId: selected.id, reason: overrideReason.trim() },
       });
       setOverrideReason("");
-      setFeedback("Manual override check-in recorded.");
+      setToast("Manual override check-in recorded.");
       await loadLog();
     } catch (err) {
-      setFeedback(err instanceof ApiProblemError ? err.message : "Override rejected.");
+      setActionError(err instanceof ApiProblemError ? err.message : "Override rejected.");
     }
   };
 
@@ -212,7 +218,7 @@ function ServerAttendanceView() {
     <div className="space-y-6">
       <PageHeader
         title="Attendance"
-        subtitle={gymDay ? `Check students in and monitor the front desk in real time · Academy day ${gymDay}` : "Check students in and monitor the front desk in real time."}
+        subtitle={gymDay ? `Verify access and check in · ${gymDay}` : "Verify access and check students in"}
         actions={
           <ViewCustomizer
             sectionKey="attendance"
@@ -255,7 +261,7 @@ function ServerAttendanceView() {
                 placeholder="Name, student code, or phone..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] py-2 pr-3 pl-9 text-sm"
+                className="field pl-9"
               />
             </div>
 
@@ -277,9 +283,12 @@ function ServerAttendanceView() {
                           : "border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]",
                       )}
                     >
-                      <span className="min-w-0 truncate">
-                        <strong>{m.displayName}</strong>{" "}
-                        <span className="text-xs text-[var(--color-text-secondary)]">({m.memberCode})</span>
+                      <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                        <Avatar name={m.displayName} />
+                        <span className="min-w-0">
+                          <span className="block truncate font-semibold text-[var(--color-text-primary)]">{m.displayName}</span>
+                          <span className="block truncate font-mono text-xs tabular-nums text-[var(--color-text-secondary)]">{m.memberCode}</span>
+                        </span>
                       </span>
                       <MemberStatusBadge status={m.accessStatus} />
                     </button>
@@ -298,9 +307,9 @@ function ServerAttendanceView() {
                 </div>
 
                 {selected.outstandingMinor > 0 ? (
-                  <p role="alert" className="rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning-bg)] p-2 text-xs font-medium text-[var(--color-warning-text)]">
+                  <Notice tone="warning">
                     Unpaid balance warning: {formatMoneyMinor(selected.outstandingMinor, selected.currency)} open. Check-in remains allowed if active.
-                  </p>
+                  </Notice>
                 ) : null}
 
                 {selected.accessStatus === "active" ? (
@@ -317,7 +326,7 @@ function ServerAttendanceView() {
                       placeholder="Required override reason..."
                       value={overrideReason}
                       onChange={(e) => setOverrideReason(e.target.value)}
-                      className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
+                      className="field"
                     />
                     <Button type="button" variant="danger" className="w-full" onClick={() => void handleOverride()}>
                       Record override check-in
@@ -339,14 +348,11 @@ function ServerAttendanceView() {
               </div>
             )}
 
-            {feedback ? (
-              <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 text-xs">
-                {feedback}
-              </p>
-            ) : null}
+            <Notice tone="error">{actionError}</Notice>
+            <Toast onClose={() => setToast(null)}>{toast}</Toast>
           </div>
 
-          <div className="border-t border-[var(--color-border)] pt-3 text-[11px] text-[var(--color-text-secondary)]">
+          <div className="border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-text-secondary)]">
             <p className="flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-success)]" aria-hidden="true" />
               <span>
@@ -381,14 +387,14 @@ function ServerAttendanceView() {
                   value={logSearch}
                   onChange={(e) => setLogSearch(e.target.value)}
                   placeholder="Filter student or code"
-                  className="min-h-11 w-44 rounded-lg border border-[var(--color-border)] py-1.5 pr-2.5 pl-8 text-xs"
+                  className="field field-sm w-44 pl-8 text-xs"
                 />
               </div>
               <select
                 aria-label="Filter attendance source"
                 value={sourceFilter}
                 onChange={(e) => setManualSourceFilter(e.target.value as "all" | "desk" | "manual_override" | "biometric")}
-                className="min-h-11 rounded-lg border border-[var(--color-border)] px-2.5 text-xs"
+                className="field field-sm w-auto text-xs"
               >
                 <option value="all">All activity</option>
                 <option value="desk">Desk</option>
@@ -399,9 +405,10 @@ function ServerAttendanceView() {
           </div>
 
           {attendanceLog.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[var(--color-text-secondary)]">
-              No attendance activity matches this filter yet.
-            </p>
+            <EmptyState
+              title="No attendance activity"
+              description="No attendance activity matches this filter yet."
+            />
           ) : (
             <ul className="divide-y divide-[var(--color-border)] text-sm">
               {attendanceLog.map((att) => {
@@ -416,13 +423,7 @@ function ServerAttendanceView() {
                   className={cn("flex items-center justify-between gap-2", attView.density === "compact" ? "py-1.5" : "py-2.5")}
                 >
                   <div className="flex min-w-0 items-center gap-2.5">
-                    <span
-                      className={cn(
-                        "h-2 w-2 shrink-0 rounded-full",
-                        att.source === "manual_override" ? "bg-[var(--color-warning)]" : "bg-[var(--color-success)]",
-                      )}
-                      aria-hidden="true"
-                    />
+                    <Avatar name={att.memberName ?? att.memberId} />
                     <div className="min-w-0">
                       <p className="truncate text-sm font-medium text-[var(--color-text-primary)]">
                         {displayLabel}
@@ -443,13 +444,13 @@ function ServerAttendanceView() {
             </ul>
           )}
 
-          {nextCursor ? (
-            <div className="flex justify-center border-t border-[var(--color-border)] pt-3">
-              <Button type="button" variant="secondary" size="sm" loading={loadingMore} onClick={() => void loadMoreLog()}>
-                Load more check-ins
-              </Button>
-            </div>
-          ) : null}
+          <ListFooter
+            shown={attendanceLog.length}
+            hasMore={Boolean(nextCursor)}
+            loading={loadingMore}
+            onMore={() => void loadMoreLog()}
+            label="Load more check-ins"
+          />
         </Card>
       </div>
     </div>
@@ -469,7 +470,8 @@ function DemoAttendanceView() {
     (attView.defaultFilter === "desk" || attView.defaultFilter === "manual_override" || attView.defaultFilter === "biometric"
       ? attView.defaultFilter
       : "all");
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [demoToast, setDemoToast] = useState<string | null>(null);
+  const [demoError, setDemoError] = useState<string | null>(null);
 
   const candidates = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -494,7 +496,7 @@ function DemoAttendanceView() {
     <div className="space-y-6">
       <PageHeader
         title="Attendance"
-        subtitle={`Check students in and monitor the front desk in real time · Academy day ${state.todayGymDay}`}
+        subtitle={`Verify access and check in · ${state.todayGymDay}`}
         actions={
           <ViewCustomizer
             sectionKey="attendance"
@@ -537,7 +539,7 @@ function DemoAttendanceView() {
                 placeholder="Name, student code, or phone..."
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                className="min-h-11 w-full rounded-lg border border-[var(--color-border)] py-2 pr-3 pl-9 text-sm"
+                className="field pl-9"
               />
             </div>
 
@@ -555,7 +557,7 @@ function DemoAttendanceView() {
                         type="button"
                         onClick={() => {
                           setSelectedId(m.id);
-                          setFeedback(null);
+                          setDemoError(null);
                         }}
                         className={cn(
                           "flex min-h-11 w-full items-center justify-between gap-2 rounded-lg border px-3 py-2 text-left text-sm transition-colors",
@@ -564,11 +566,14 @@ function DemoAttendanceView() {
                             : "border-[var(--color-border)] hover:bg-[var(--color-bg-subtle)]",
                         )}
                       >
-                        <span className="min-w-0 truncate">
-                          <strong>
-                            {m.firstName} {m.lastName}
-                          </strong>{" "}
-                          <span className="text-xs text-[var(--color-text-secondary)]">({m.memberCode})</span>
+                        <span className="flex min-w-0 flex-1 items-center gap-2.5">
+                          <Avatar name={`${m.firstName} ${m.lastName}`} />
+                          <span className="min-w-0">
+                            <span className="block truncate font-semibold text-[var(--color-text-primary)]">
+                              {m.firstName} {m.lastName}
+                            </span>
+                            <span className="block truncate font-mono text-xs tabular-nums text-[var(--color-text-secondary)]">{m.memberCode}</span>
+                          </span>
                         </span>
                         <MemberStatusBadge status={st} />
                       </button>
@@ -588,9 +593,9 @@ function DemoAttendanceView() {
                 </div>
 
                 {selectedBalance > 0 ? (
-                  <p role="alert" className="rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning-bg)] p-2 text-xs font-medium text-[var(--color-warning-text)]">
+                  <Notice tone="warning">
                     Unpaid balance warning: {formatMoneyMinor(selectedBalance, state.branch.currency)} open. Check-in remains allowed if active.
-                  </p>
+                  </Notice>
                 ) : null}
 
                 {selectedStatus === "active" ? (
@@ -599,7 +604,12 @@ function DemoAttendanceView() {
                     className="w-full"
                     onClick={() => {
                       const res = checkInMember(selectedMember.id);
-                      setFeedback(res.ok ? `Checked in ${selectedMember.firstName} ${selectedMember.lastName}.` : res.error ?? "Check-in rejected.");
+                      if (res.ok) {
+                        setDemoError(null);
+                        setDemoToast(`Checked in ${selectedMember.firstName} ${selectedMember.lastName}.`);
+                      } else {
+                        setDemoError(res.error ?? "Check-in rejected.");
+                      }
                     }}
                   >
                     Confirm check-in
@@ -614,7 +624,7 @@ function DemoAttendanceView() {
                       placeholder="Required override reason..."
                       value={overrideReason}
                       onChange={(e) => setOverrideReason(e.target.value)}
-                      className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 text-sm"
+                      className="field"
                     />
                     <Button
                       type="button"
@@ -622,8 +632,13 @@ function DemoAttendanceView() {
                       className="w-full"
                       onClick={() => {
                         const res = checkInMember(selectedMember.id, overrideReason);
-                        setFeedback(res.ok ? "Manual override check-in recorded." : res.error ?? "Override rejected.");
-                        if (res.ok) setOverrideReason("");
+                        if (res.ok) {
+                          setDemoError(null);
+                          setDemoToast("Manual override check-in recorded.");
+                          setOverrideReason("");
+                        } else {
+                          setDemoError(res.error ?? "Override rejected.");
+                        }
                       }}
                     >
                       Record override check-in
@@ -645,14 +660,11 @@ function DemoAttendanceView() {
               </div>
             )}
 
-            {feedback ? (
-              <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-2.5 text-xs">
-                {feedback}
-              </p>
-            ) : null}
+            <Notice tone="error">{demoError}</Notice>
+            <Toast onClose={() => setDemoToast(null)}>{demoToast}</Toast>
           </div>
 
-          <div className="border-t border-[var(--color-border)] pt-3 text-[11px] text-[var(--color-text-secondary)]">
+          <div className="border-t border-[var(--color-border)] pt-3 text-xs text-[var(--color-text-secondary)]">
             <p className="flex items-center gap-1.5">
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--color-success)]" aria-hidden="true" />
               <span>Manual check-in available · Biometric device not connected (Demo Mode)</span>
@@ -681,29 +693,25 @@ function DemoAttendanceView() {
           </div>
 
           {filteredLog.length === 0 ? (
-            <p className="py-6 text-center text-xs text-[var(--color-text-secondary)]">
-              No attendance activity matches this filter yet.
-            </p>
+            <EmptyState
+              title="No attendance activity"
+              description="No attendance activity matches this filter yet."
+            />
           ) : (
             <ul className="divide-y divide-[var(--color-border)] text-sm">
               {filteredLog.slice(0, attView.pageSize).map((att) => {
                 const m = state.members.find((mem) => mem.id === att.memberId);
+                const label = m ? `${m.firstName} ${m.lastName}` : att.memberId;
                 return (
                   <li
                     key={att.id}
                     className={cn("flex items-center justify-between gap-2", attView.density === "compact" ? "py-1.5" : "py-2.5")}
                   >
                     <div className="flex min-w-0 items-center gap-2.5">
-                      <span
-                        className={cn(
-                          "h-2 w-2 shrink-0 rounded-full",
-                          att.source === "manual_override" ? "bg-[var(--color-warning)]" : "bg-[var(--color-success)]",
-                        )}
-                        aria-hidden="true"
-                      />
+                      <Avatar name={label} />
                       <div className="min-w-0">
                         <p className="truncate font-medium text-[var(--color-text-primary)]">
-                          {m ? `${m.firstName} ${m.lastName}` : att.memberId}
+                          {label}
                         </p>
                         {!attView.hiddenColumns.includes("source") ? (
                           <p className="truncate text-xs text-[var(--color-text-secondary)]">
@@ -720,6 +728,13 @@ function DemoAttendanceView() {
               })}
             </ul>
           )}
+          <ListFooter
+            shown={Math.min(filteredLog.length, attView.pageSize)}
+            total={filteredLog.length}
+            hasMore={false}
+            onMore={() => {}}
+            label="Show more"
+          />
         </Card>
       </div>
     </div>

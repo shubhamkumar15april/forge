@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useState } from "react";
 import { CheckCircle2, Clock, Cpu, DownloadCloud, RefreshCw, ShieldCheck, Terminal, Trash2, UserPlus, Users, XCircle } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { MemberCombobox } from "@/components/members/member-combobox";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -564,19 +566,11 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
           />
         </div>
 
-        {error ? (
-          <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs text-[var(--color-danger-text)]">
-            {error}
-          </p>
-        ) : null}
-        {feedback ? (
-          <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-xs text-[var(--color-success-text)]">
-            {feedback}
-          </p>
-        ) : null}
+        <Notice tone="error">{error}</Notice>
+        <Notice tone="success">{feedback}</Notice>
 
         {loading ? (
-          <div className="h-28 animate-pulse rounded-xl bg-[var(--color-bg-subtle)]" />
+          <SkeletonLines label="Loading biometric settings" lines={4} />
         ) : (
           <form onSubmit={handleSaveConnector} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1112,7 +1106,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                           />
                         ) : null}
                         <div>
-                          <label htmlFor={`reason-${p.id}`} className="mb-1 block text-[11px] font-medium">
+                          <label htmlFor={`reason-${p.id}`} className="mb-1 block text-xs font-medium">
                             Override reason (for clock-skew / inactive)
                           </label>
                           <input

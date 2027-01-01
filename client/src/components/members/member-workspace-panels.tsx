@@ -17,6 +17,8 @@ import {
 } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { FlowStepper } from "@/components/ui/flow-stepper";
+import { Notice } from "@/components/ui/notice";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   PaidInvoiceReceiptCard,
@@ -521,42 +523,23 @@ export function MemberEnrollReceiptPanel({
   return (
     <div className="space-y-5">
       {/* Workflow Stepper */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-4 py-3 text-xs">
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={
-              step === "enroll"
-                ? "rounded-full bg-[var(--color-accent-soft)] px-2.5 py-1 font-semibold text-[var(--color-accent-text)]"
-                : "font-medium text-[var(--color-success-text)]"
-            }
-          >
-            1. Enrol &amp; Plan
-          </span>
-          <span aria-hidden="true" className="text-[var(--color-text-secondary)]">→</span>
-          <span
-            className={
-              step === "pay_now"
-                ? "rounded-full bg-[var(--color-accent-soft)] px-2.5 py-1 font-semibold text-[var(--color-accent-text)]"
-                : step === "invoice"
-                  ? "font-medium text-[var(--color-success-text)]"
-                  : "text-[var(--color-text-secondary)]"
-            }
-          >
-            2. Pay Now
-          </span>
-          <span aria-hidden="true" className="text-[var(--color-text-secondary)]">→</span>
-          <span
-            className={
-              step === "invoice"
-                ? "rounded-full bg-[var(--color-success-bg)] px-2.5 py-1 font-semibold text-[var(--color-success-text)]"
-                : "text-[var(--color-text-secondary)]"
-            }
-          >
-            3. Invoice &amp; Receipt
-          </span>
+      <div className="no-print flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <FlowStepper
+            label="Enrolment and payment steps"
+            current={step}
+            steps={[
+              { id: "enroll", label: "Enrol & Plan" },
+              { id: "pay_now", label: "Pay Now" },
+              { id: "invoice", label: "Invoice & Receipt" },
+            ]}
+            onSelect={(id) => {
+              if (id === "enroll" && step === "pay_now") setStep("enroll");
+            }}
+          />
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           {step === "pay_now" ? (
             <Button
               type="button"
@@ -576,16 +559,8 @@ export function MemberEnrollReceiptPanel({
         </div>
       </div>
 
-      {error ? (
-        <p role="alert" className="no-print rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="no-print rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-xs font-medium text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error" className="no-print text-xs font-medium">{error}</Notice>
+      <Notice tone="success" className="no-print text-xs font-medium">{feedback}</Notice>
 
       {/* A new student is added with the same one-page form as everywhere else. */}
       {step === "enroll" && mode === "new" ? (
@@ -674,7 +649,7 @@ export function MemberEnrollReceiptPanel({
                     id="hub-enroll-plan"
                     value={effectivePlanVersionId}
                     onChange={(e) => setPlanVersionId(e.target.value)}
-                    className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm"
+                    className="field field-sm w-full"
                   >
                     {(demo ? demoPlans.length === 0 : serverPlans.length === 0) ? (
                       <option value="">No active plans available</option>
@@ -708,7 +683,7 @@ export function MemberEnrollReceiptPanel({
                     type="date"
                     value={effectiveStartDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="min-h-10 w-full rounded-md border border-[var(--color-border)] px-2.5 text-sm"
+                    className="field field-sm w-full"
                   />
                 </div>
                 <div>
@@ -719,7 +694,7 @@ export function MemberEnrollReceiptPanel({
                     id="hub-enroll-trainer"
                     value={trainerId}
                     onChange={(e) => setTrainerId(e.target.value)}
-                    className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm"
+                    className="field field-sm w-full"
                   >
                     <option value="">Unassigned</option>
                     {(demo ? demoState.trainers.filter((t) => t.status === "active") : serverTrainers).map((t) => (
@@ -743,14 +718,14 @@ export function MemberEnrollReceiptPanel({
                     href="/plans"
                     className="mt-2 inline-flex items-center font-semibold text-[var(--color-accent-text)] hover:underline"
                   >
-                    Create your first plan →
+                    Create your first plan
                   </Link>
                 </div>
               ) : null}
 
               <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--color-border)] pt-3">
                 <Button type="submit" disabled={busy || !effectivePlanVersionId}>
-                  {busy ? "Enrolling..." : "Confirm Enrolment →"}
+                  {busy ? "Enrolling..." : "Confirm Enrolment"}
                 </Button>
               </div>
             </form>
@@ -768,7 +743,7 @@ export function MemberEnrollReceiptPanel({
               <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-2">
                 <dt className="text-[var(--color-text-secondary)]">Coverage</dt>
                 <dd className="tabular-nums font-medium text-[var(--color-text-primary)]">
-                  {effectiveStartDate} → {previewEndDate}
+                  {effectiveStartDate} – {previewEndDate}
                 </dd>
               </div>
               <div className="flex items-center justify-between">
@@ -780,7 +755,7 @@ export function MemberEnrollReceiptPanel({
                 </dd>
               </div>
             </dl>
-            <p className="rounded-lg bg-[var(--color-bg-subtle)] p-2.5 text-[11px] text-[var(--color-text-secondary)]">
+            <p className="rounded-lg bg-[var(--color-bg-subtle)] p-2.5 text-xs text-[var(--color-text-secondary)]">
               After confirming enrolment, use <strong>Pay now</strong> to collect payment and automatically generate the paid invoice &amp; printable receipt.
             </p>
           </Card>
@@ -804,14 +779,14 @@ export function MemberEnrollReceiptPanel({
                 </div>
                 <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
                   {enrolledMeta
-                    ? `${enrolledMeta.memberName} (${enrolledMeta.memberCode}) · ${enrolledMeta.planLabel} (${enrolledMeta.startDate} → ${enrolledMeta.endDate})`
+                    ? `${enrolledMeta.memberName} (${enrolledMeta.memberCode}) · ${enrolledMeta.planLabel} (${enrolledMeta.startDate} – ${enrolledMeta.endDate})`
                     : `${effectiveMemberMeta?.displayName ?? selectedMemberId}${effectiveMemberMeta?.memberCode ? ` (${effectiveMemberMeta.memberCode})` : ""}`}
                 </p>
               </div>
             </div>
 
             <div className="text-right">
-              <p className="text-[11px] text-[var(--color-text-secondary)]">Total Due</p>
+              <p className="text-xs text-[var(--color-text-secondary)]">Total Due</p>
               <p className="tabular-nums text-xl font-bold text-[var(--color-accent-text)]">
                 {formatMoneyMinor(currentPayMinor, currency)}
               </p>
@@ -875,7 +850,7 @@ export function MemberEnrollReceiptPanel({
                 </Button>
               ) : (
                 <Button type="button" onClick={() => setStep("enroll")}>
-                  Enrol in a plan →
+                  Enrol in a plan
                 </Button>
               )}
             </div>
@@ -1119,7 +1094,7 @@ export function MemberAttendancePanel({
             </div>
           </div>
           <Button asChild size="sm" variant="secondary">
-            <Link href="/attendance">Full attendance desk →</Link>
+            <Link href="/attendance">Full attendance desk</Link>
           </Button>
         </div>
 
@@ -1415,7 +1390,7 @@ export function MemberRenewalsPanel({
           </div>
         </div>
         <Button asChild size="sm" variant="secondary">
-          <Link href="/renewals">Full renewals board →</Link>
+          <Link href="/renewals">Full renewals board</Link>
         </Button>
       </div>
 
@@ -1461,16 +1436,8 @@ export function MemberRenewalsPanel({
         ) : null}
       </div>
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-2.5 text-xs font-medium text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error" className="p-2.5 text-xs font-medium">{error}</Notice>
+      <Notice tone="success" className="p-2.5 text-xs font-medium">{feedback}</Notice>
 
       {rows.length === 0 ? (
         <p className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4 text-sm text-[var(--color-text-secondary)]">
@@ -1679,11 +1646,7 @@ export function MemberAccountPanel({
         />
       </Card>
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
+      <Notice tone="error" className="text-xs font-medium">{error}</Notice>
 
       {selectedReceipt ? (
         <PaidInvoiceReceiptCard doc={selectedReceipt} onDismiss={() => setSelectedReceipt(null)} />
@@ -1713,32 +1676,32 @@ export function MemberAccountPanel({
                   Enrol / Collect fee
                 </Button>
                 <Button asChild size="sm" variant="secondary">
-                  <Link href={`/members/${detail.id}`}>Full profile & edit →</Link>
+                  <Link href={`/members/${detail.id}`}>Full profile & edit</Link>
                 </Button>
               </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-4">
               <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3">
-                <p className="text-[11px] text-[var(--color-text-secondary)]">Outstanding dues</p>
+                <p className="text-xs text-[var(--color-text-secondary)]">Outstanding dues</p>
                 <p className="mt-1 tabular-nums text-base font-bold text-[var(--color-danger-text)]">
                   {formatMoneyMinor(detail.outstandingMinor, detail.currency)}
                 </p>
               </div>
               <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3">
-                <p className="text-[11px] text-[var(--color-text-secondary)]">Unallocated credit</p>
+                <p className="text-xs text-[var(--color-text-secondary)]">Unallocated credit</p>
                 <p className="mt-1 tabular-nums text-base font-bold text-[var(--color-success-text)]">
                   {formatMoneyMinor(detail.unallocatedMinor, detail.currency)}
                 </p>
               </div>
               <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3">
-                <p className="text-[11px] text-[var(--color-text-secondary)]">Enrolments</p>
+                <p className="text-xs text-[var(--color-text-secondary)]">Enrolments</p>
                 <p className="mt-1 text-base font-bold text-[var(--color-text-primary)]">
                   {detail.memberships.length}
                 </p>
               </div>
               <div className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3">
-                <p className="text-[11px] text-[var(--color-text-secondary)]">Assigned instructor</p>
+                <p className="text-xs text-[var(--color-text-secondary)]">Assigned instructor</p>
                 <p className="mt-1 truncate text-sm font-semibold text-[var(--color-text-primary)]">
                   {"trainerName" in detail
                     ? detail.trainerName
@@ -1978,16 +1941,8 @@ export function MemberIssuesPanel({
 
   return (
     <div className="space-y-5">
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-2.5 text-xs font-medium text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error" className="p-2.5 text-xs font-medium">{error}</Notice>
+      <Notice tone="success" className="p-2.5 text-xs font-medium">{feedback}</Notice>
 
       {/* Queue 1: Payment & Balance Issues */}
       <Card className="space-y-3">
@@ -2059,7 +2014,7 @@ export function MemberIssuesPanel({
               </div>
             </div>
             <Link href="/settings/integrations" className="text-xs font-medium text-[var(--color-accent-text)] hover:underline">
-              Biometric console →
+              Biometric console
             </Link>
           </div>
 
@@ -2113,7 +2068,7 @@ export function MemberIssuesPanel({
               </div>
             </div>
             <Link href="/retention" className="text-xs font-medium text-[var(--color-accent-text)] hover:underline">
-              Retention policy →
+              Retention policy
             </Link>
           </div>
 
@@ -2130,7 +2085,7 @@ export function MemberIssuesPanel({
                     </p>
                   </div>
                   <Button asChild size="sm" variant="secondary">
-                    <Link href={`/members/${req.memberId}`}>Review & action →</Link>
+                    <Link href={`/members/${req.memberId}`}>Review & action</Link>
                   </Button>
                 </div>
               ))}

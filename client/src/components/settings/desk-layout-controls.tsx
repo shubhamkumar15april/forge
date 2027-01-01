@@ -76,7 +76,7 @@ export function DeskLayoutControls({
                   className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/70 px-3 py-2 text-left transition-colors hover:border-[var(--color-accent)] hover:bg-[var(--color-accent-soft)]/50"
                 >
                   <p className="text-xs font-semibold text-[var(--color-text-primary)]">{spec.label}</p>
-                  <p className="mt-0.5 text-[11px] leading-snug text-[var(--color-text-secondary)]">
+                  <p className="mt-0.5 text-xs leading-snug text-[var(--color-text-secondary)]">
                     {spec.description}
                   </p>
                 </button>
@@ -119,7 +119,7 @@ export function DeskLayoutControls({
                   />
                   <div className="min-w-0">
                     <p className="font-semibold text-[var(--color-text-primary)]">{meta.label}</p>
-                    <p className="text-[11px] leading-snug text-[var(--color-text-secondary)]">
+                    <p className="text-xs leading-snug text-[var(--color-text-secondary)]">
                       {meta.description}
                     </p>
                   </div>

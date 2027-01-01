@@ -11,6 +11,7 @@ import { targetsText } from "@/components/student-app/targets-field";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useDemoStore } from "@/demo/demo-store";
 import { can } from "@/lib/access/permissions";
@@ -198,7 +199,9 @@ export default function LivePage() {
       {part === "recordings" ? <Recordings zone={zone} onError={setError} /> : part === "past" ? (
         report ? (
           <Report report={report} zone={zone} onClose={() => setReport(null)} />
-        ) : !past ? <Card><p className="text-sm text-[var(--color-text-secondary)]">{error ? "Nothing to show." : "Loading…"}</p></Card> : !past.items.length ? <Card><p className="text-sm text-[var(--color-text-secondary)]">Classes you have held are listed here with who came.</p></Card> : (
+        ) : !past ? (
+          error ? <Card><p className="text-sm text-[var(--color-text-secondary)]">Nothing to show.</p></Card> : <Card><SkeletonRows label="Loading past classes" rows={3} /></Card>
+        ) : !past.items.length ? <Card><p className="text-sm text-[var(--color-text-secondary)]">Classes you have held are listed here with who came.</p></Card> : (
           <Card>
             <ul className="divide-y divide-[var(--color-border)]">
               {past.items.map((meeting) => (
@@ -226,7 +229,9 @@ export default function LivePage() {
       ) : (
         <>
           <Card>
-            {!list ? <p className="text-sm text-[var(--color-text-secondary)]">{error ? "Nothing to show." : "Loading the live classes…"}</p> : !list.items.length ? (
+            {!list ? (
+              error ? <p className="text-sm text-[var(--color-text-secondary)]">Nothing to show.</p> : <SkeletonRows label="Loading live classes" rows={3} />
+            ) : !list.items.length ? (
               <><CardTitle>No live classes planned</CardTitle><p className="mt-1 text-sm text-[var(--color-text-secondary)]">{manages ? "Schedule one and choose who is invited, or press Meet now to start right away." : "Classes you host or help with are listed here."}</p></>
             ) : <ul className="divide-y divide-[var(--color-border)]">{list.items.map(row)}</ul>}
           </Card>

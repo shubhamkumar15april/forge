@@ -5,6 +5,7 @@ import { Pause, Pencil, Play, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import { formatWeekdays, WEEKDAYS } from "@/lib/dance/dance-api";
 import type { AdminBooking, AdminSlot, SlotInput, StudentNames } from "@/lib/student-app/admin-api";
 import { Field, inputClass, labelClass, type FieldContext } from "./fields";
@@ -24,7 +25,7 @@ export function SlotEditor({ value, editing, busy, onChange, onSave, onCancel, c
   const set = (patch: Partial<SlotInput>) => onChange({ ...value, ...patch });
   const number = (key: "slotMinutes" | "places" | "daysAhead" | "cancelHours" | "maxActive", id: string, label: string, min: number, max: number, hint?: string) => (
     <Field id={id} label={label} hint={hint}>
-      <input id={id} type="number" inputMode="numeric" required min={min} max={max} className={inputClass} value={Number.isNaN(value[key]) ? "" : value[key]} onChange={(e) => set({ [key]: e.target.valueAsNumber })} />
+      <WholeNumberInput id={id} required className={inputClass} value={Number.isNaN(value[key]) ? "" : String(value[key])} onValueChange={(raw) => set({ [key]: raw === "" ? Number.NaN : Math.min(max, Math.max(min === 0 ? 0 : 0, Number(raw))) })} />
     </Field>
   );
   return (

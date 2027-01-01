@@ -8,7 +8,7 @@ import { makeContext } from "@/server/api/context";
 import { json, limit } from "@/server/api/input";
 import { ilikePattern } from "@/server/api/pagination";
 import { throttle } from "@/server/features/identity/credentials";
-import nextConfig from "../../../next.config";
+import nextConfig from "../../next.config";
 
 describe("Security hardening & pen-test regressions", () => {
   const originalSecret = process.env.FORGE_APP_SECRET;

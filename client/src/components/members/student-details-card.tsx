@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import { errorText, inputClass, mutedClass } from "@/components/batches/shared";
 import { Field, PictureField, profileBody, ProfileFields, type ProfileValues } from "@/components/members/student-fields";
 import { useSession } from "@/lib/auth/session-context";
@@ -121,7 +122,7 @@ export function StudentDetailsCard({ studentId, version, details, currency, toda
                   <input id="edit-discount" type="number" inputMode="decimal" min={0} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} className={inputClass} />
                 </Field>
                 <Field id="edit-discount-times" label="Payments left">
-                  <input id="edit-discount-times" type="number" min={1} max={1200} value={times} onChange={(e) => setTimes(e.target.value)} placeholder="Every time" className={inputClass} />
+                  <WholeNumberInput id="edit-discount-times" value={times} onValueChange={setTimes} placeholder="Every time" className={inputClass} />
                 </Field>
               </div>
             ) : <div className="hidden sm:block" />}

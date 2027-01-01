@@ -1,4 +1,5 @@
 import { defineConfig, devices } from "@playwright/test";
+import path from "node:path";
 
 const demoPort = process.env.FORGE_DEMO_PORT ?? "3000";
 
@@ -20,6 +21,7 @@ export default defineConfig({
   ],
   webServer: {
     command: `node node_modules/next/dist/bin/next start -p ${demoPort} -H 127.0.0.1`,
+    cwd: path.resolve(__dirname, ".."),
     url: `http://127.0.0.1:${demoPort}/overview`,
     reuseExistingServer: !process.env.CI && !process.env.FORGE_DEMO_PORT,
     env: {

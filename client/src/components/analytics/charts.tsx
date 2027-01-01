@@ -20,7 +20,7 @@ function Legend({ series }: { series: Series[] }) {
 function Tooltip({ point, series, format, at }: { point: Point; series: Series[]; format: (n: number) => string; at: number }) {
   return (
     <div className="pointer-events-none absolute top-0 z-10 w-max max-w-48 -translate-x-1/2 rounded-lg border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-2.5 py-1.5 text-xs shadow-lg" style={{ left: `clamp(4.5rem, ${at}%, calc(100% - 4.5rem))` }}>
-      <p className="text-[11px] text-[var(--color-text-secondary)]">{point.detail}</p>
+      <p className="text-xs text-[var(--color-text-secondary)]">{point.detail}</p>
       {series.map((s, i) => (
         <p key={s.name} className="flex items-center justify-between gap-3">
           <span className="inline-flex items-center gap-1.5"><span aria-hidden="true" className="h-0.5 w-3 rounded" style={{ background: s.color }} />{s.name}</span>
@@ -47,7 +47,7 @@ function Plot({ points, series, format, axis, top, label, children }: {
     <div className="space-y-2">
       {series.length > 1 ? <Legend series={series} /> : null}
       <div className="flex gap-2">
-        <div aria-hidden="true" className={cn(HEIGHT, "relative w-11 shrink-0 text-right text-[11px] tabular-nums text-[var(--color-text-secondary)]")}>
+        <div aria-hidden="true" className={cn(HEIGHT, "relative w-11 shrink-0 text-right text-xs tabular-nums text-[var(--color-text-secondary)]")}>
           {top.map((tick) => <span key={tick} className="absolute right-0 -translate-y-1/2" style={{ top: `${100 - (tick / highest) * 100}%` }}>{axis(tick)}</span>)}
         </div>
         <div className="min-w-0 flex-1">
@@ -56,7 +56,7 @@ function Plot({ points, series, format, axis, top, label, children }: {
             {children(hovered)}
             {hovered !== null && points[hovered] ? <Tooltip point={points[hovered]} series={series} format={format} at={((hovered + 0.5) / points.length) * 100} /> : null}
           </div>
-          <div aria-hidden="true" className="mt-1.5 flex text-[11px] text-[var(--color-text-secondary)]">
+          <div aria-hidden="true" className="mt-1.5 flex text-xs text-[var(--color-text-secondary)]">
             {points.map((p, i) => <span key={p.detail} className="relative h-4 flex-1">{i % every === 0 ? <span className={cn("absolute whitespace-nowrap", i === 0 ? "left-0" : "left-1/2 -translate-x-1/2")}>{p.label}</span> : null}</span>)}
           </div>
         </div>
@@ -144,7 +144,7 @@ export function HeatMap({ hours }: { hours: { weekday: number; hour: number; cou
   return (
     <div className="space-y-2">
       <div className="relative overflow-x-auto">
-        <table className="w-full min-w-[24rem] table-fixed border-separate border-spacing-0.5 text-[11px]" onPointerLeave={() => setHovered(null)}>
+        <table className="w-full min-w-[24rem] table-fixed border-separate border-spacing-0.5 text-xs" onPointerLeave={() => setHovered(null)}>
           <caption className="sr-only">Check-ins by weekday and hour</caption>
           <thead><tr><td className="w-9" />{columns.map((hour, i) => <th key={hour} scope="col" className="overflow-visible whitespace-nowrap font-normal text-[var(--color-text-secondary)]">{i % (columns.length > 9 ? 2 : 1) === 0 ? hourName(hour) : <span className="sr-only">{hourName(hour)}</span>}</th>)}</tr></thead>
           <tbody>
