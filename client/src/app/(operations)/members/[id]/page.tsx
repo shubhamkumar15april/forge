@@ -6,6 +6,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CreditCard } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
+import { EditModeSwitch, useEditMode } from "@/components/ui/edit-mode";
+import { SkeletonLines } from "@/components/ui/skeleton";
+import { Toast } from "@/components/ui/toast";
+import { GuardiansPanel } from "@/components/members/guardians-panel";
+import { AppLoginCard, type AppLogin } from "@/components/members/app-login-card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
@@ -16,12 +21,17 @@ import {
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { useDemoStore } from "@/demo/demo-store";
-import type { DemoPayment, DerivedMemberStatus } from "@/demo/types";
+import type { DerivedMemberStatus } from "@/demo/types";
 import { addDaysIso, formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
+import { can } from "@/lib/access/permissions";
+import { EMPTY_PAYMENT_DETAILS, PaymentDetailsFields, paymentDetailsBody } from "@/components/billing/payment-details-fields";
+import { AutopayCard } from "@/components/billing/autopay-card";
+import { StudentDetailsCard, type StudentDetails } from "@/components/members/student-details-card";
+import { branchDay } from "@/lib/branch-day";
 
-interface ServerMemberProfile {
+interface ServerMemberProfile extends StudentDetails {
   id: string;
   memberCode: string;
   firstName: string;
@@ -41,6 +51,7 @@ interface ServerMemberProfile {
   trainerHistory: { id: string; trainerId: string; trainerName?: string | null; assignedFrom: string; assignedTo: string | null }[];
   recentAttendance: { id: string; checkedInAt: string; gymDay: string; source: string }[];
   upcomingBookings: { id: string; classId: string; className: string; startsAt: string; status: string }[];
+  appLogin?: AppLogin | null;
 }
 
 interface ServerPlanOption {
@@ -73,29 +84,12 @@ interface MemberBioDevice {
   revokedAt: string | null;
 }
 
-interface MemberDeleteCheck {
-  eligibleForHardDelete: boolean;
-  eligibleForAnonymize: boolean;
-  hasLegalHold: boolean;
-  activeMembershipCount: number;
-  membershipCount: number;
-  invoiceCount: number;
-  paymentCount: number;
-  refundCount: number;
-  attendanceCount: number;
-  biometricMappingCount: number;
-  hasLinkedPortalAccount: boolean;
-  ownerMfaEnabled: boolean;
-  blockers: string[];
-  version: number;
-}
-
 function ServerMemberDetailView({ id }: { id: string }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const enrolledParam = searchParams.get("enrolled") === "1";
   const invoiceIdParam = searchParams.get("invoiceId");
-  const { user, branchId, branchName, authenticated, apiFetch } = useSession();
+  const { user, branchId, branchName, branchTimeZone, authenticated, apiFetch } = useSession();
   const [profile, setProfile] = useState<ServerMemberProfile | null>(null);
   const [plans, setPlans] = useState<ServerPlanOption[]>([]);
   const [trainers, setTrainers] = useState<ServerTrainerOption[]>([]);
@@ -104,13 +98,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
   const [freezeResume, setFreezeResume] = useState(() => addDaysIso(new Date().toISOString().slice(0, 10), 7));
   const [freezeReason, setFreezeReason] = useState("");
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
-  const [privacyActionMode, setPrivacyActionMode] = useState<"closed" | "delete" | "anonymize">("closed");
-  const [deleteCheck, setDeleteCheck] = useState<MemberDeleteCheck | null>(null);
-  const [deleteCheckLoading, setDeleteCheckLoading] = useState(false);
-  const [privacyConfirmInput, setPrivacyConfirmInput] = useState("");
-  const [privacyReason, setPrivacyReason] = useState("");
-  const [ownerPassword, setOwnerPassword] = useState("");
-  const [ownerTotp, setOwnerTotp] = useState("");
+  const [deleteOpen, setDeleteOpen] = useState(false);
   const [renewPlanVersionId, setRenewPlanVersionId] = useState("");
   const [selectedTrainerId, setSelectedTrainerId] = useState("");
   const [bioEnabled, setBioEnabled] = useState(false);
@@ -118,7 +106,6 @@ function ServerMemberDetailView({ id }: { id: string }) {
   const [bioMappings, setBioMappings] = useState<MemberBioMapping[]>([]);
   const [bioTargetSerial, setBioTargetSerial] = useState("");
   const [consent, setConsent] = useState<{ smsOptIn: boolean; whatsappOptIn: boolean; emailOptIn: boolean } | null>(null);
-  const [editOpen, setEditOpen] = useState(false);
   const [editFirstName, setEditFirstName] = useState("");
   const [editLastName, setEditLastName] = useState("");
   const [editPhone, setEditPhone] = useState("");
@@ -126,26 +113,39 @@ function ServerMemberDetailView({ id }: { id: string }) {
   const [editNotes, setEditNotes] = useState("");
   const [editAllowDuplicate, setEditAllowDuplicate] = useState(false);
   const [editDuplicateReason, setEditDuplicateReason] = useState("");
+  const editMode = useEditMode(false, () => {
+    if (!profile) return;
+    setEditFirstName(profile.firstName);
+    setEditLastName(profile.lastName);
+    setEditPhone(profile.phone ?? "");
+    setEditEmail(profile.email ?? "");
+    setEditNotes(profile.notes ?? "");
+    setEditAllowDuplicate(Boolean(profile.allowDuplicatePhone));
+    setEditDuplicateReason(profile.duplicatePhoneReason ?? "");
+  });
   const [busyAction, setBusyAction] = useState(false);
   const [payBoxOpen, setPayBoxOpen] = useState(false);
   const [payMajor, setPayMajor] = useState("0");
-  const [payMethod, setPayMethod] = useState<DemoPayment["method"]>("upi_manual");
-  const [payReference, setPayReference] = useState("");
+  const [details, setDetails] = useState(EMPTY_PAYMENT_DETAILS);
   const [paidInvoiceDoc, setPaidInvoiceDoc] = useState<GeneratedInvoiceDocument | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
 
-  const isManagement = user?.role === "owner" || user?.role === "manager";
-  const isDesk = isManagement || user?.role === "reception";
+  const canEdit = can(user, "students.edit");
+  const canEnrol = can(user, "students.enrol");
+  const canCancel = can(user, "students.cancel_enrolment");
+  const canCollect = can(user, "billing.collect");
+  const canMessage = can(user, "messages.manage");
+  const canBiometrics = can(user, "biometrics.manage");
 
   const loadProfile = useCallback(async () => {
     try {
       const [{ data: mem }, trRes, plRes] = await Promise.all([
         apiFetch<ServerMemberProfile>(`/api/v1/members/${id}`),
-        isDesk
+        canEdit
           ? apiFetch<{ items: ServerTrainerOption[] }>("/api/v1/trainers")
           : Promise.resolve({ data: { items: [] as ServerTrainerOption[] } }),
-        isDesk
+        canEnrol
           ? apiFetch<{ items: ServerPlanOption[] }>("/api/v1/plans").catch(() => ({ data: { items: [] as ServerPlanOption[] } }))
           : Promise.resolve({ data: { items: [] as ServerPlanOption[] } }),
       ]);
@@ -157,7 +157,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
       if (latestVer) {
         setRenewPlanVersionId((prev) => prev || latestVer.id);
       }
-      if (isManagement) {
+      if (canBiometrics) {
         const [{ data: bioState }, { data: bioMaps }] = await Promise.all([
           apiFetch<{ connector: { enabled: boolean } | null; devices: MemberBioDevice[] }>("/api/v1/integrations/biometrics").catch(
             () => ({ data: { connector: null, devices: [] as MemberBioDevice[] } }),
@@ -174,9 +174,9 @@ function ServerMemberDetailView({ id }: { id: string }) {
         }
       }
     } catch (err) {
-      setLoadError(err instanceof ApiProblemError ? err.message : "Failed to load member profile.");
+      setLoadError(err instanceof ApiProblemError ? err.message : "Failed to load student profile.");
     }
-  }, [apiFetch, id, isDesk, isManagement]);
+  }, [apiFetch, canBiometrics, canEdit, canEnrol, id]);
 
   useEffect(() => {
     if (!authenticated) return;
@@ -186,14 +186,16 @@ function ServerMemberDetailView({ id }: { id: string }) {
         if (active) setProfile(data);
       })
       .catch((err) => {
-        if (active) setLoadError(err instanceof ApiProblemError ? err.message : "Member not found.");
+        if (active) setLoadError(err instanceof ApiProblemError ? err.message : "Student not found.");
       });
-    if (isDesk) {
+    if (canEdit) {
       void apiFetch<{ items: ServerTrainerOption[] }>("/api/v1/trainers")
         .then(({ data }) => {
           if (active) setTrainers(data.items);
         })
         .catch(() => {});
+    }
+    if (canEnrol) {
       void apiFetch<{ items: ServerPlanOption[] }>("/api/v1/plans")
         .then(({ data }) => {
           if (!active) return;
@@ -206,7 +208,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         })
         .catch(() => {});
     }
-    if (isDesk) {
+    if (canMessage) {
       void apiFetch<{ smsOptIn: boolean; whatsappOptIn: boolean; emailOptIn: boolean }>(
         `/api/v1/members/${id}/messaging-consent`,
       )
@@ -215,7 +217,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
         })
         .catch(() => {});
     }
-    if (isManagement) {
+    if (canBiometrics) {
       void Promise.all([
         apiFetch<{ connector: { enabled: boolean } | null; devices: MemberBioDevice[] }>("/api/v1/integrations/biometrics"),
         apiFetch<{ items: MemberBioMapping[] }>(
@@ -237,12 +239,12 @@ function ServerMemberDetailView({ id }: { id: string }) {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, branchId, id, isDesk, isManagement]);
+  }, [apiFetch, authenticated, branchId, canBiometrics, canEdit, canEnrol, canMessage, id]);
 
   if (loadError) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Member not found" backHref="/members" backLabel="Members" />
+        <PageHeader title="Student not found" backHref="/members" backLabel="Students" />
         <Card>
           <p role="alert" className="text-sm text-[var(--color-danger-text)]">
             {loadError}
@@ -255,9 +257,9 @@ function ServerMemberDetailView({ id }: { id: string }) {
   if (!profile) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Member profile" backHref="/members" backLabel="Members" />
+        <PageHeader title="Student profile" backHref="/members" backLabel="Students" />
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">Loading member profile...</p>
+          <SkeletonLines label="student profile" lines={5} />
         </Card>
       </div>
     );
@@ -270,17 +272,6 @@ function ServerMemberDetailView({ id }: { id: string }) {
 
   const activeTrainerEntry = profile.trainerHistory.find((a) => !a.assignedTo);
   const currentTrainer = trainers.find((t) => t.id === activeTrainerEntry?.trainerId) ?? null;
-
-  const openEditProfile = () => {
-    setEditFirstName(profile.firstName);
-    setEditLastName(profile.lastName);
-    setEditPhone(profile.phone ?? "");
-    setEditEmail(profile.email ?? "");
-    setEditNotes(profile.notes ?? "");
-    setEditAllowDuplicate(Boolean(profile.allowDuplicatePhone));
-    setEditDuplicateReason(profile.duplicatePhoneReason ?? "");
-    setEditOpen((v) => !v);
-  };
 
   const runAction = async (fn: () => Promise<string>) => {
     if (busyAction) return;
@@ -303,16 +294,32 @@ function ServerMemberDetailView({ id }: { id: string }) {
         title={`${profile.firstName} ${profile.lastName}`}
         subtitle={`${profile.memberCode} · ${profile.phone ?? "No phone"} · ${profile.email ?? "No email"}`}
         backHref="/members"
-        backLabel="Members"
+        backLabel="Students"
+        status={<MemberStatusBadge status={profile.accessStatus} />}
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <MemberStatusBadge status={profile.accessStatus} />
-            {isDesk && profile.status !== "anonymized" ? (
-              <Button type="button" variant="secondary" disabled={busyAction} onClick={openEditProfile}>
-                {editOpen ? "Close edit" : "Edit profile"}
-              </Button>
+            {canEdit && profile.status !== "anonymized" ? (
+              <EditModeSwitch
+                label="Edit profile"
+                disabled={busyAction}
+                mode={{
+                  ...editMode,
+                  request: (next) => {
+                    if (next && !editMode.on) {
+                      setEditFirstName(profile.firstName);
+                      setEditLastName(profile.lastName);
+                      setEditPhone(profile.phone ?? "");
+                      setEditEmail(profile.email ?? "");
+                      setEditNotes(profile.notes ?? "");
+                      setEditAllowDuplicate(Boolean(profile.allowDuplicatePhone));
+                      setEditDuplicateReason(profile.duplicatePhoneReason ?? "");
+                    }
+                    editMode.request(next);
+                  },
+                }}
+              />
             ) : null}
-            {isDesk ? (
+            {canEdit ? (
               <Button asChild variant="secondary">
                 <Link href={`/members/${profile.id}/history`}>History</Link>
               </Button>
@@ -328,22 +335,18 @@ function ServerMemberDetailView({ id }: { id: string }) {
         }
       />
 
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Toast onClose={() => setFeedback(null)}>{feedback}</Toast>
 
       {paidInvoiceDoc ? (
         <PaidInvoiceReceiptCard doc={paidInvoiceDoc} onDismiss={() => setPaidInvoiceDoc(null)} />
       ) : null}
 
-      {isDesk && (profile.outstandingMinor ?? 0) > 0 && !paidInvoiceDoc ? (
+      {canCollect && (profile.outstandingMinor ?? 0) > 0 && !paidInvoiceDoc ? (
         <Card className="no-print space-y-4 border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)]/25">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-[var(--color-accent-text)] uppercase">
-                {enrolledParam ? "Enrollment Confirmed · Payment Pending" : "Outstanding Balance Due"}
+              <p className="text-xs font-semibold text-[var(--color-accent-text)]">
+                {enrolledParam ? "Enrolment Confirmed · Payment Pending" : "Outstanding Balance Due"}
               </p>
               <p className="mt-0.5 text-sm font-semibold text-[var(--color-text-primary)]">
                 Amount payable:{" "}
@@ -394,8 +397,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                       memberId: profile.id,
                       amountMinor,
                       currency: profile.currency,
-                      method: payMethod,
-                      externalReference: payReference.trim() || null,
+                      ...paymentDetailsBody(details),
                     },
                   });
 
@@ -441,11 +443,11 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     unallocatedMinor: data.payment.unallocatedMinor,
                     currency: data.payment.currency,
                     method: data.payment.method,
-                    reference: payReference.trim() || null,
+                    reference: details.externalReference.trim() || null,
                     issuedAt: new Date().toISOString(),
                   });
                   setPayBoxOpen(false);
-                  setPayReference("");
+                  setDetails(EMPTY_PAYMENT_DETAILS);
                   return "Payment completed and paid invoice generated below.";
                 });
               }}
@@ -466,35 +468,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm tabular-nums"
                 />
               </div>
-              <div>
-                <label htmlFor="prof-pay-method" className="mb-1 block text-xs font-medium">
-                  Method
-                </label>
-                <select
-                  id="prof-pay-method"
-                  value={payMethod}
-                  onChange={(e) => setPayMethod(e.target.value as DemoPayment["method"])}
-                  className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-sm"
-                >
-                  <option value="upi_manual">UPI</option>
-                  <option value="cash">Cash</option>
-                  <option value="card_manual">Card (POS)</option>
-                  <option value="bank_transfer">Bank transfer</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="prof-pay-ref" className="mb-1 block text-xs font-medium">
-                  Reference / UTR
-                </label>
-                <input
-                  id="prof-pay-ref"
-                  placeholder="Optional UTR/Slip #"
-                  value={payReference}
-                  onChange={(e) => setPayReference(e.target.value)}
-                  className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm"
-                />
-              </div>
+              <PaymentDetailsFields idPrefix="prof-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-3" />
               <div className="flex items-end gap-2">
                 <Button type="submit" disabled={busyAction} className="flex-1">
                   {busyAction ? "Paying..." : "Confirm & generate invoice"}
@@ -508,10 +482,11 @@ function ServerMemberDetailView({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      {editOpen && isDesk && profile.status !== "anonymized" ? (
+      {editMode.on && canEdit && profile.status !== "anonymized" ? (
         <Card>
-          <CardTitle className="mb-3">Edit Member Profile</CardTitle>
+          <CardTitle className="mb-3">Edit Student Profile</CardTitle>
           <form
+            onChange={editMode.markDirty}
             onSubmit={(e) => {
               e.preventDefault();
               void runAction(async () => {
@@ -532,8 +507,8 @@ function ServerMemberDetailView({ id }: { id: string }) {
                       : {}),
                   },
                 });
-                setEditOpen(false);
-                return "Member profile updated.";
+                editMode.finish();
+                return "Student profile updated.";
               });
             }}
             className="space-y-3"
@@ -584,7 +559,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   type="email"
                   value={editEmail}
                   onChange={(e) => setEditEmail(e.target.value)}
-                  placeholder="member@example.com"
+                  placeholder="student@example.com"
                   className="min-h-11 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-sm text-[var(--color-text-primary)]"
                 />
               </div>
@@ -609,7 +584,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     checked={editAllowDuplicate}
                     onChange={(e) => setEditAllowDuplicate(e.target.checked)}
                   />
-                  <span>Owner override: allow duplicate branch phone number</span>
+                  <span>Super admin override: allow duplicate branch phone number</span>
                 </label>
                 {editAllowDuplicate ? (
                   <input
@@ -627,7 +602,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
               <Button type="submit" disabled={busyAction}>
                 {busyAction ? "Saving..." : "Save changes"}
               </Button>
-              <Button type="button" variant="secondary" disabled={busyAction} onClick={() => setEditOpen(false)}>
+              <Button type="button" variant="secondary" disabled={busyAction} onClick={() => editMode.request(false)}>
                 Cancel
               </Button>
             </div>
@@ -635,10 +610,15 @@ function ServerMemberDetailView({ id }: { id: string }) {
         </Card>
       ) : null}
 
+      {profile.status !== "anonymized" ? (
+        <StudentDetailsCard studentId={profile.id} version={profile.version} details={profile} currency={profile.currency}
+          today={branchDay(branchTimeZone)} canEdit={canEdit} showDiscount={can(user, "billing.view")} onSaved={loadProfile} />
+      ) : null}
+
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="space-y-3 lg:col-span-2">
           <div className="flex items-center justify-between">
-            <CardTitle>Membership</CardTitle>
+            <CardTitle>Enrolment</CardTitle>
             {currentMs ? (
               <span className="tabular-nums text-xs text-[var(--color-text-secondary)]">
                 {currentMs.planName ? `${currentMs.planName} · ` : ""}{currentMs.startDate} to {currentMs.endDate} ({currentMs.status})
@@ -646,15 +626,15 @@ function ServerMemberDetailView({ id }: { id: string }) {
             ) : null}
           </div>
 
-          {isDesk ? (
+          {canEnrol || canCancel ? (
             currentMs ? (
               <div className="flex flex-wrap gap-2">
-                {currentMs.status === "active" ? (
+                {canEnrol && currentMs.status === "active" ? (
                   <Button type="button" variant="secondary" onClick={() => setFreezeOpen((v) => !v)}>
-                    Freeze membership
+                    Freeze enrolment
                   </Button>
                 ) : null}
-                {currentMs.status === "frozen" ? (
+                {canEnrol && currentMs.status === "frozen" ? (
                   <Button
                     type="button"
                     onClick={() =>
@@ -663,24 +643,24 @@ function ServerMemberDetailView({ id }: { id: string }) {
                           method: "POST",
                           body: { reason: "Staff resume" },
                         });
-                        return "Membership resumed.";
+                        return "Enrolment resumed.";
                       })
                     }
                   >
                     Resume now
                   </Button>
                 ) : null}
-                {isManagement && currentMs.status !== "cancelled" && currentMs.status !== "expired" ? (
+                {canCancel && currentMs.status !== "cancelled" && currentMs.status !== "expired" ? (
                   <Button type="button" variant="danger" onClick={() => setCancelConfirmOpen(true)}>
-                    Cancel membership
+                    Cancel enrolment
                   </Button>
                 ) : null}
               </div>
             ) : (
               <div className="space-y-2">
-                <p className="text-sm text-[var(--color-text-secondary)]">No membership on record.</p>
+                <p className="text-sm text-[var(--color-text-secondary)]">No enrolment on record.</p>
                 <Button asChild>
-                  <Link href={`/enroll?memberId=${profile.id}`}>Enroll in plan</Link>
+                  <Link href={`/enroll?memberId=${profile.id}`}>Enrol in plan</Link>
                 </Button>
               </div>
             )
@@ -696,7 +676,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     body: { startDate: freezeStart, plannedResumeDate: freezeResume, reason: freezeReason },
                   });
                   setFreezeOpen(false);
-                  return "Membership frozen.";
+                  return "Enrolment frozen.";
                 });
               }}
               className="space-y-3 rounded-md bg-[var(--color-bg-subtle)] p-4"
@@ -753,7 +733,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
 
           {currentMs && (currentMs.status === "active" || currentMs.status === "expired") ? (
             <div className="border-t border-[var(--color-border)] pt-3">
-              <p className="mb-2 text-xs font-semibold uppercase text-[var(--color-text-secondary)]">Quick renew</p>
+              <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">Quick renew</p>
               <div className="flex flex-wrap gap-2">
                 <select
                   aria-label="Renewal plan"
@@ -793,229 +773,17 @@ function ServerMemberDetailView({ id }: { id: string }) {
                     })
                   }
                 >
-                  Renew membership
+                  Renew enrolment
                 </Button>
               </div>
             </div>
           ) : null}
 
           {user?.role === "owner" && profile.status !== "anonymized" ? (
-            <div className="space-y-3 border-t border-[var(--color-border)] pt-3">
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant="danger"
-                  onClick={() => {
-                    const nextMode = privacyActionMode === "delete" ? "closed" : "delete";
-                    setPrivacyActionMode(nextMode);
-                    setPrivacyConfirmInput("");
-                    setOwnerPassword("");
-                    setOwnerTotp("");
-                    if (nextMode !== "closed") {
-                      setDeleteCheckLoading(true);
-                      void apiFetch<MemberDeleteCheck>(`/api/v1/members/${profile.id}/delete-check`)
-                        .then(({ data }) => {
-                          setDeleteCheck(data);
-                          if (!data.eligibleForHardDelete) {
-                            setPrivacyActionMode("anonymize");
-                          }
-                        })
-                        .catch((err) => {
-                          setFeedback(err instanceof ApiProblemError ? err.message : "Failed to run deletion pre-checks.");
-                        })
-                        .finally(() => setDeleteCheckLoading(false));
-                    }
-                  }}
-                >
-                  {privacyActionMode === "closed" ? "Owner Delete / Privacy Action" : "Close Owner Verification"}
-                </Button>
-              </div>
-
-              {privacyActionMode !== "closed" ? (
-                <div className="space-y-3 rounded-xl border border-[var(--color-danger)]/40 bg-[var(--color-danger-bg)] p-4 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <p className="font-semibold text-[var(--color-danger-text)]">
-                      Owner Verification &amp; Pre-Deletion Validation
-                    </p>
-                    {deleteCheck ? (
-                      <div className="flex gap-1.5">
-                        {deleteCheck.eligibleForHardDelete ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setPrivacyActionMode("delete");
-                              setPrivacyConfirmInput("");
-                            }}
-                            className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                              privacyActionMode === "delete"
-                                ? "bg-[var(--color-danger)] text-white"
-                                : "border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
-                            }`}
-                          >
-                            Permanent Delete
-                          </button>
-                        ) : null}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPrivacyActionMode("anonymize");
-                            setPrivacyConfirmInput("");
-                          }}
-                          className={`rounded-lg px-2.5 py-1 text-xs font-semibold ${
-                            privacyActionMode === "anonymize"
-                              ? "bg-[var(--color-danger)] text-white"
-                              : "border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)]"
-                          }`}
-                        >
-                          Anonymize PII
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  {deleteCheckLoading ? (
-                    <p className="text-[var(--color-text-secondary)]">Checking ledger, memberships, attendance, and legal holds...</p>
-                  ) : deleteCheck ? (
-                    <div className="space-y-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-[var(--color-text-primary)]">
-                      <div className="grid gap-1.5 sm:grid-cols-3">
-                        <span>Legal holds: <strong>{deleteCheck.hasLegalHold ? "ACTIVE" : "None"}</strong></span>
-                        <span>Memberships: <strong>{deleteCheck.membershipCount}</strong></span>
-                        <span>Invoices: <strong>{deleteCheck.invoiceCount}</strong></span>
-                        <span>Payments/Refunds: <strong>{deleteCheck.paymentCount + deleteCheck.refundCount}</strong></span>
-                        <span>Attendance logs: <strong>{deleteCheck.attendanceCount}</strong></span>
-                        <span>Biometric links: <strong>{deleteCheck.biometricMappingCount}</strong></span>
-                      </div>
-                      {deleteCheck.blockers.length > 0 ? (
-                        <div className="rounded-md bg-[var(--color-bg-subtle)] p-2 text-[var(--color-text-secondary)]">
-                          <p className="font-semibold text-[var(--color-text-primary)]">
-                            Permanent deletion is blocked to preserve double-entry ledgers:
-                          </p>
-                          <ul className="mt-1 list-disc pl-4">
-                            {deleteCheck.blockers.map((b) => (
-                              <li key={b}>{b}</li>
-                            ))}
-                          </ul>
-                        </div>
-                      ) : (
-                        <p className="font-medium text-[var(--color-success-text)]">
-                          Pre-checks passed: member has no financial, membership, attendance, or legal-hold blockers and may be permanently deleted.
-                        </p>
-                      )}
-                    </div>
-                  ) : null}
-
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const expectedToken =
-                        privacyActionMode === "delete"
-                          ? `DELETE ${profile.memberCode}`
-                          : `ANONYMIZE ${profile.memberCode}`;
-                      if (privacyConfirmInput !== expectedToken) {
-                        setFeedback(`Confirmation text must match exactly: ${expectedToken}`);
-                        return;
-                      }
-                      if (privacyReason.trim().length < 10) {
-                        setFeedback("Verification reason must be at least 10 characters.");
-                        return;
-                      }
-                      void runAction(async () => {
-                        if (privacyActionMode === "delete") {
-                          await apiFetch(`/api/v1/members/${profile.id}`, {
-                            method: "DELETE",
-                            ifMatch: deleteCheck?.version ?? profile.version,
-                            body: {
-                              reason: privacyReason.trim(),
-                              confirmationText: privacyConfirmInput,
-                              currentPassword: ownerPassword,
-                              ...(ownerTotp.trim() ? { totpCode: ownerTotp.trim() } : {}),
-                            },
-                          });
-                          setPrivacyActionMode("closed");
-                          router.push("/members");
-                          return `Member ${profile.memberCode} permanently deleted after Owner verification.`;
-                        }
-                        await apiFetch(`/api/v1/members/${profile.id}/anonymize`, {
-                          method: "POST",
-                          body: {
-                            reason: privacyReason.trim(),
-                            currentPassword: ownerPassword,
-                            ...(ownerTotp.trim() ? { totpCode: ownerTotp.trim() } : {}),
-                          },
-                        });
-                        setPrivacyActionMode("closed");
-                        return "Member PII anonymized while preserving financial/attendance ledger links.";
-                      });
-                    }}
-                    className="space-y-2.5"
-                  >
-                    <p className="text-[var(--color-danger-text)]">
-                      {privacyActionMode === "delete"
-                        ? "Irreversible hard delete: permanently removes this unbilled member profile, portal access, and biometric links, while writing an immutable tombstone."
-                        : "Irreversible anonymization: scrubs personal details and blocks future check-ins while preserving audited ledger history."}
-                    </p>
-                    <input
-                      aria-label={privacyActionMode === "delete" ? "Deletion reason" : "Anonymize reason"}
-                      required
-                      minLength={10}
-                      placeholder={privacyActionMode === "delete" ? "Reason for permanent deletion (min 10 chars)..." : "Approved deletion/anonymization reason (min 10 chars)..."}
-                      value={privacyReason}
-                      onChange={(e) => setPrivacyReason(e.target.value)}
-                      className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm text-[var(--color-text-primary)]"
-                    />
-                    <input
-                      aria-label={privacyActionMode === "delete" ? "Delete confirmation" : "Anonymize confirmation"}
-                      required
-                      placeholder={`Type ${privacyActionMode === "delete" ? "DELETE" : "ANONYMIZE"} ${profile.memberCode}`}
-                      value={privacyConfirmInput}
-                      onChange={(e) => setPrivacyConfirmInput(e.target.value)}
-                      className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 font-mono text-sm text-[var(--color-text-primary)]"
-                    />
-                    <div className="grid gap-2 sm:grid-cols-2">
-                      <input
-                        type="password"
-                        aria-label="Owner current password"
-                        required
-                        autoComplete="current-password"
-                        placeholder="Owner current password (required)"
-                        value={ownerPassword}
-                        onChange={(e) => setOwnerPassword(e.target.value)}
-                        className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 text-sm text-[var(--color-text-primary)]"
-                      />
-                      <input
-                        aria-label="Owner MFA TOTP code"
-                        inputMode="numeric"
-                        maxLength={12}
-                        required={Boolean(deleteCheck?.ownerMfaEnabled)}
-                        placeholder={deleteCheck?.ownerMfaEnabled ? "6-digit authenticator code (required)" : "Authenticator code (if MFA enabled)"}
-                        value={ownerTotp}
-                        onChange={(e) => setOwnerTotp(e.target.value)}
-                        className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 font-mono text-sm text-[var(--color-text-primary)]"
-                      />
-                    </div>
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="submit"
-                        variant="danger"
-                        disabled={
-                          busyAction ||
-                          (privacyActionMode === "delete" && !deleteCheck?.eligibleForHardDelete) ||
-                          (privacyActionMode === "anonymize" && Boolean(deleteCheck?.hasLegalHold))
-                        }
-                      >
-                        {privacyActionMode === "delete" ? "Confirm permanent delete" : "Confirm anonymization"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        onClick={() => setPrivacyActionMode("closed")}
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </form>
-                </div>
-              ) : null}
+            <div className="border-t border-[var(--color-border)] pt-3">
+              <Button type="button" variant="danger" disabled={busyAction} onClick={() => setDeleteOpen(true)}>
+                Delete student
+              </Button>
             </div>
           ) : null}
         </Card>
@@ -1041,20 +809,22 @@ function ServerMemberDetailView({ id }: { id: string }) {
           </Card>
           ) : null}
 
+          {can(user, "billing.view") ? <AutopayCard member={{ id: profile.id, name: `${profile.firstName} ${profile.lastName}`.trim(), phone: profile.phone }} /> : null}
+
           <Card>
-            <CardTitle>Trainer assignment</CardTitle>
+            <CardTitle>Instructor assignment</CardTitle>
             <p className="mt-1 text-sm">
               Current: <strong>{currentTrainer?.name ?? "Unassigned"}</strong>
             </p>
-            {isDesk ? (
+            {canEdit ? (
               <div className="mt-3 flex flex-wrap gap-2">
                 <select
-                  aria-label="Assign trainer"
+                  aria-label="Assign instructor"
                   value={selectedTrainerId}
                   onChange={(e) => setSelectedTrainerId(e.target.value)}
                   className="min-h-11 min-w-0 flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 text-sm text-[var(--color-text-primary)]"
                 >
-                  <option value="">Select trainer...</option>
+                  <option value="">Select instructor...</option>
                   {trainers
                     .filter((t) => t.status === "active")
                     .map((t) => (
@@ -1074,7 +844,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                         method: "POST",
                         body: { trainerId: selectedTrainerId },
                       });
-                      return "Trainer assigned.";
+                      return "Instructor assigned.";
                     });
                   }}
                 >
@@ -1088,7 +858,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   const t = trainers.find((tr) => tr.id === a.trainerId);
                   return (
                     <li key={a.id}>
-                      {t?.name ?? a.trainerName ?? a.trainerId}: {a.assignedFrom} → {a.assignedTo ?? "Present"}
+                      {t?.name ?? a.trainerName ?? a.trainerId}: {a.assignedFrom} – {a.assignedTo ?? "Present"}
                     </li>
                   );
                 })}
@@ -1126,7 +896,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   <Link href={`/classes/${b.classId}`} className="text-[var(--color-accent-text)] hover:underline">
                     {b.className}
                   </Link>
-                  <span className="text-xs uppercase">{b.status}</span>
+                  <span className="text-xs">{b.status}</span>
                 </li>
               ))}
             </ul>
@@ -1134,7 +904,11 @@ function ServerMemberDetailView({ id }: { id: string }) {
         </Card>
       </div>
 
-      {isDesk && consent ? (
+      <AppLoginCard memberId={id} login={profile.appLogin} canCreate={canEdit && profile.status !== "anonymized"} onCreated={loadProfile} />
+
+      <GuardiansPanel memberId={id} canEdit={canEdit} />
+
+      {canMessage && consent ? (
         <Card className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -1189,17 +963,17 @@ function ServerMemberDetailView({ id }: { id: string }) {
         </Card>
       ) : null}
 
-      {isManagement && bioEnabled ? (
+      {canBiometrics && bioEnabled ? (
         <Card className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <CardTitle>Biometric Access Terminals (TimeWatch iDMS)</CardTitle>
               <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                Manage hardware access sync for {profile.memberCode}. Validity windows follow active membership dates.
+                Manage hardware access sync for {profile.memberCode}. Validity windows follow active enrolment dates.
               </p>
             </div>
             <Link href="/settings/integrations" className="text-xs font-medium text-[var(--color-accent-text)] hover:underline">
-              Integration settings →
+              Integration settings
             </Link>
           </div>
 
@@ -1265,7 +1039,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
             <div className="flex flex-wrap items-end gap-2 pt-1">
               <div className="min-w-52 flex-1">
                 <label htmlFor="mem-bio-serial" className="mb-1 block text-xs font-medium">
-                  Enroll on terminal
+                  Enrol on terminal
                 </label>
                 <select
                   id="mem-bio-serial"
@@ -1293,7 +1067,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
                   })
                 }
               >
-                Enroll / Sync
+                Enrol / Sync
               </Button>
             </div>
           ) : null}
@@ -1304,10 +1078,10 @@ function ServerMemberDetailView({ id }: { id: string }) {
         <ConfirmDialog
           open={cancelConfirmOpen}
           onOpenChange={setCancelConfirmOpen}
-          title="Cancel membership"
-          description={`Cancel ${profile.firstName} ${profile.lastName}'s membership immediately?`}
+          title="Cancel enrolment"
+          description={`Cancel ${profile.firstName} ${profile.lastName}'s enrolment immediately?`}
           consequence="Status becomes cancelled immediately. No automatic refund is issued."
-          confirmLabel="Cancel membership"
+          confirmLabel="Cancel enrolment"
           onConfirm={async () => {
             await runAction(async () => {
               await apiFetch(`/api/v1/memberships/${currentMs.id}/cancel`, {
@@ -1315,11 +1089,30 @@ function ServerMemberDetailView({ id }: { id: string }) {
                 body: { effectiveDate: null, reason: "Staff cancelled immediately" },
               });
               setCancelConfirmOpen(false);
-              return "Membership cancelled (no automatic refund).";
+              return "Enrolment cancelled (no automatic refund).";
             });
           }}
         />
       ) : null}
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete student"
+        description={`Delete ${profile.firstName} ${profile.lastName} (${profile.memberCode})?`}
+        consequence="Their details, photo, documents and app login are removed and unpaid invoices are cancelled. Payments already received stay in the accounts. This can't be undone."
+        confirmLabel="Delete student"
+        onConfirm={async () => {
+          setFeedback(null);
+          try {
+            await apiFetch(`/api/v1/members/${profile.id}`, { method: "DELETE", ifMatch: profile.version });
+            router.push("/members");
+          } catch (err) {
+            setFeedback(err instanceof ApiProblemError ? err.message : "The student could not be deleted.");
+            await loadProfile();
+          }
+          setDeleteOpen(false);
+        }}
+      />
     </div>
   );
 }
@@ -1342,7 +1135,10 @@ function DemoMemberDetailView({ id }: { id: string }) {
     renewMembership,
     assignTrainer,
     recordPayment,
+    deleteMember,
   } = useDemoStore();
+  const router = useRouter();
+  const [deleteOpen, setDeleteOpen] = useState(false);
 
   const member = state.members.find((m) => m.id === id);
   const [freezeOpen, setFreezeOpen] = useState(false);
@@ -1354,17 +1150,16 @@ function DemoMemberDetailView({ id }: { id: string }) {
   const [selectedTrainerId, setSelectedTrainerId] = useState("");
   const [payBoxOpen, setPayBoxOpen] = useState(false);
   const [payMajor, setPayMajor] = useState("0");
-  const [payMethod, setPayMethod] = useState<DemoPayment["method"]>("upi_manual");
-  const [payReference, setPayReference] = useState("");
+  const [details, setDetails] = useState(EMPTY_PAYMENT_DETAILS);
   const [paidInvoiceDoc, setPaidInvoiceDoc] = useState<GeneratedInvoiceDocument | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
   if (!member) {
     return (
       <div className="space-y-4">
-        <PageHeader title="Member not found" backHref="/members" backLabel="Members" />
+        <PageHeader title="Student not found" backHref="/members" backLabel="Students" />
         <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">No member record exists for ID {id}.</p>
+          <p className="text-sm text-[var(--color-text-secondary)]">No student record exists for ID {id}.</p>
         </Card>
       </div>
     );
@@ -1388,7 +1183,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
       plannedResumeDate: freezeResume,
       reason: freezeReason,
     });
-    setFeedback(res.ok ? "Membership frozen." : res.error ?? "Freeze rejected.");
+    setFeedback(res.ok ? "Enrolment frozen." : res.error ?? "Freeze rejected.");
     if (res.ok) setFreezeOpen(false);
   };
 
@@ -1398,22 +1193,16 @@ function DemoMemberDetailView({ id }: { id: string }) {
         title={`${member.firstName} ${member.lastName}`}
         subtitle={`${member.memberCode} · ${member.phone ?? "No phone"} · ${member.email ?? "No email"}`}
         backHref="/members"
-        backLabel="Members"
+        backLabel="Students"
+        status={<MemberStatusBadge status={derivedStatus} />}
         actions={
-          <div className="flex flex-wrap items-center gap-2">
-            <MemberStatusBadge status={derivedStatus} />
-            <Button asChild variant="secondary">
-              <Link href={`/members/${member.id}/history`}>History</Link>
-            </Button>
-          </div>
+          <Button asChild variant="secondary">
+            <Link href={`/members/${member.id}/history`}>History</Link>
+          </Button>
         }
       />
 
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3 text-sm text-[var(--color-text-primary)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Toast onClose={() => setFeedback(null)}>{feedback}</Toast>
 
       {paidInvoiceDoc ? (
         <PaidInvoiceReceiptCard doc={paidInvoiceDoc} onDismiss={() => setPaidInvoiceDoc(null)} />
@@ -1423,8 +1212,8 @@ function DemoMemberDetailView({ id }: { id: string }) {
         <Card className="no-print space-y-4 border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)]/25">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <p className="text-xs font-semibold tracking-wider text-[var(--color-accent-text)] uppercase">
-                {enrolledParam ? "Enrollment Confirmed · Payment Pending" : "Outstanding Balance Due"}
+              <p className="text-xs font-semibold text-[var(--color-accent-text)]">
+                {enrolledParam ? "Enrolment Confirmed · Payment Pending" : "Outstanding Balance Due"}
               </p>
               <p className="mt-0.5 text-sm font-semibold text-[var(--color-text-primary)]">
                 Amount payable:{" "}
@@ -1459,8 +1248,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                 const res = recordPayment({
                   memberId: member.id,
                   amountMinor,
-                  method: payMethod,
-                  externalReference: payReference.trim() || null,
+                  ...paymentDetailsBody(details),
                 });
                 if (!res.ok || !res.data) {
                   setFeedback(res.error ?? "Payment failed.");
@@ -1502,7 +1290,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                   issuedAt: res.data.receivedAt,
                 });
                 setPayBoxOpen(false);
-                setPayReference("");
+                setDetails(EMPTY_PAYMENT_DETAILS);
                 setFeedback("Payment completed and paid invoice generated below.");
               }}
               className="grid gap-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4 sm:grid-cols-4"
@@ -1522,35 +1310,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                   className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm tabular-nums"
                 />
               </div>
-              <div>
-                <label htmlFor="demo-prof-pay-method" className="mb-1 block text-xs font-medium">
-                  Method
-                </label>
-                <select
-                  id="demo-prof-pay-method"
-                  value={payMethod}
-                  onChange={(e) => setPayMethod(e.target.value as DemoPayment["method"])}
-                  className="min-h-10 w-full rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-sm"
-                >
-                  <option value="upi_manual">UPI</option>
-                  <option value="cash">Cash</option>
-                  <option value="card_manual">Card (POS)</option>
-                  <option value="bank_transfer">Bank transfer</option>
-                  <option value="other">Other</option>
-                </select>
-              </div>
-              <div>
-                <label htmlFor="demo-prof-pay-ref" className="mb-1 block text-xs font-medium">
-                  Reference / UTR
-                </label>
-                <input
-                  id="demo-prof-pay-ref"
-                  placeholder="Optional UTR/Slip #"
-                  value={payReference}
-                  onChange={(e) => setPayReference(e.target.value)}
-                  className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm"
-                />
-              </div>
+              <PaymentDetailsFields idPrefix="demo-prof-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-3" />
               <div className="flex items-end gap-2">
                 <Button type="submit" className="flex-1">
                   Confirm &amp; generate invoice
@@ -1564,10 +1324,32 @@ function DemoMemberDetailView({ id }: { id: string }) {
         </Card>
       ) : null}
 
+      {member.status !== "anonymized" ? (
+        <StudentDetailsCard studentId={member.id} version={1} details={{ ...member, discountLeft: member.discountTimes }} currency={state.branch.currency}
+          today={state.todayGymDay} canEdit={false} showDiscount onSaved={() => undefined} />
+      ) : null}
+      {state.activeRole === "owner" && member.status !== "anonymized" ? (
+        <div className="flex justify-end">
+          <Button type="button" variant="danger" onClick={() => setDeleteOpen(true)}>Delete student</Button>
+        </div>
+      ) : null}
+      <ConfirmDialog
+        open={deleteOpen}
+        onOpenChange={setDeleteOpen}
+        title="Delete student"
+        description={`Delete ${member.firstName} ${member.lastName} (${member.memberCode})?`}
+        consequence="Their personal details are removed. Payments already received stay in the accounts."
+        confirmLabel="Delete student"
+        onConfirm={() => {
+          deleteMember(member.id);
+          router.push("/members");
+        }}
+      />
+
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="space-y-3 lg:col-span-2">
           <div className="flex items-center justify-between">
-            <CardTitle>Membership</CardTitle>
+            <CardTitle>Enrolment</CardTitle>
             {currentMs ? (
               <span className="tabular-nums text-xs text-[var(--color-text-secondary)]">
                 {currentMs.startDate} to {currentMs.endDate} ({currentMs.status})
@@ -1579,7 +1361,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
             <div className="flex flex-wrap gap-2">
               {currentMs.status === "active" ? (
                 <Button type="button" variant="secondary" onClick={() => setFreezeOpen((v) => !v)}>
-                  Freeze membership
+                  Freeze enrolment
                 </Button>
               ) : null}
               {currentMs.status === "frozen" ? (
@@ -1587,7 +1369,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                   type="button"
                   onClick={() => {
                     const res = resumeMembership(currentMs.id);
-                    setFeedback(res.ok ? "Membership resumed." : res.error ?? "Resume failed.");
+                    setFeedback(res.ok ? "Enrolment resumed." : res.error ?? "Resume failed.");
                   }}
                 >
                   Resume now
@@ -1595,15 +1377,15 @@ function DemoMemberDetailView({ id }: { id: string }) {
               ) : null}
               {(state.activeRole === "owner" || state.activeRole === "manager") && currentMs.status !== "cancelled" && currentMs.status !== "expired" ? (
                 <Button type="button" variant="danger" onClick={() => setCancelConfirmOpen(true)}>
-                  Cancel membership
+                  Cancel enrolment
                 </Button>
               ) : null}
             </div>
           ) : (
             <div className="space-y-2">
-              <p className="text-sm text-[var(--color-text-secondary)]">No membership on record.</p>
+              <p className="text-sm text-[var(--color-text-secondary)]">No enrolment on record.</p>
               <Button asChild>
-                <Link href={`/enroll?memberId=${member.id}`}>Enroll in plan</Link>
+                <Link href={`/enroll?memberId=${member.id}`}>Enrol in plan</Link>
               </Button>
             </div>
           )}
@@ -1662,7 +1444,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
 
           {currentMs && (currentMs.status === "active" || currentMs.status === "expired") ? (
             <div className="border-t border-[var(--color-border)] pt-3">
-              <p className="mb-2 text-xs font-semibold uppercase text-[var(--color-text-secondary)]">Quick renew</p>
+              <p className="mb-2 text-xs font-semibold text-[var(--color-text-secondary)]">Quick renew</p>
               <div className="flex flex-wrap gap-2">
                 <select
                   aria-label="Renewal plan"
@@ -1699,7 +1481,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                     );
                   }}
                 >
-                  Renew membership
+                  Renew enrolment
                 </Button>
               </div>
             </div>
@@ -1707,6 +1489,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
         </Card>
 
         <div className="space-y-4">
+          <GuardiansPanel memberId={id} canEdit={state.activeRole === "owner" || state.activeRole === "manager" || state.activeRole === "reception"} />
           <Card>
             <CardTitle>Balances</CardTitle>
             <dl className="mt-3 space-y-2 text-sm">
@@ -1725,19 +1508,21 @@ function DemoMemberDetailView({ id }: { id: string }) {
             </dl>
           </Card>
 
+          <AutopayCard member={{ id: member.id, name: `${member.firstName} ${member.lastName}`, phone: member.phone }} />
+
           <Card>
-            <CardTitle>Trainer assignment</CardTitle>
+            <CardTitle>Instructor assignment</CardTitle>
             <p className="mt-1 text-sm">
               Current: <strong>{currentTrainer?.name ?? "Unassigned"}</strong>
             </p>
             <div className="mt-3 flex flex-wrap gap-2">
               <select
-                aria-label="Assign trainer"
+                aria-label="Assign instructor"
                 value={selectedTrainerId}
                 onChange={(e) => setSelectedTrainerId(e.target.value)}
                 className="min-h-11 min-w-0 flex-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2 text-sm text-[var(--color-text-primary)]"
               >
-                <option value="">Select trainer...</option>
+                <option value="">Select instructor...</option>
                 {state.trainers
                   .filter((t) => t.status === "active")
                   .map((t) => (
@@ -1753,7 +1538,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                 onClick={() => {
                   if (!selectedTrainerId) return;
                   const res = assignTrainer(member.id, selectedTrainerId);
-                  setFeedback(res.ok ? "Trainer assigned." : res.error ?? "Assignment failed.");
+                  setFeedback(res.ok ? "Instructor assigned." : res.error ?? "Assignment failed.");
                 }}
               >
                 Assign
@@ -1765,7 +1550,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                   const t = state.trainers.find((tr) => tr.id === a.trainerId);
                   return (
                     <li key={a.id}>
-                      {t?.name ?? a.trainerId}: {a.assignedFrom} → {a.assignedTo ?? "Present"}
+                      {t?.name ?? a.trainerId}: {a.assignedFrom} – {a.assignedTo ?? "Present"}
                     </li>
                   );
                 })}
@@ -1805,7 +1590,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
                     <Link href={`/classes/${b.classId}`} className="text-[var(--color-accent)] hover:underline">
                       {cls?.name ?? b.classId}
                     </Link>
-                    <span className="text-xs uppercase">{b.status}</span>
+                    <span className="text-xs">{b.status}</span>
                   </li>
                 );
               })}
@@ -1818,14 +1603,14 @@ function DemoMemberDetailView({ id }: { id: string }) {
         <ConfirmDialog
           open={cancelConfirmOpen}
           onOpenChange={setCancelConfirmOpen}
-          title="Cancel membership"
-          description={`Cancel ${member.firstName} ${member.lastName}'s membership immediately?`}
+          title="Cancel enrolment"
+          description={`Cancel ${member.firstName} ${member.lastName}'s enrolment immediately?`}
           consequence="Status becomes cancelled immediately. No automatic refund is issued."
-          confirmLabel="Cancel membership"
+          confirmLabel="Cancel enrolment"
           onConfirm={() => {
             cancelMembership(currentMs.id);
             setCancelConfirmOpen(false);
-            setFeedback("Membership cancelled (no automatic refund).");
+            setFeedback("Enrolment cancelled (no automatic refund).");
           }}
         />
       ) : null}
@@ -1836,7 +1621,7 @@ function DemoMemberDetailView({ id }: { id: string }) {
 export default function MemberDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--color-text-secondary)]">Loading member profile...</p>}>
+    <Suspense fallback={<p className="text-sm text-[var(--color-text-secondary)]">Loading student profile...</p>}>
       {isDemoMode() ? <DemoMemberDetailView id={id} /> : <ServerMemberDetailView id={id} />}
     </Suspense>
   );

@@ -4,6 +4,7 @@ import React, { useState } from "react";
 import * as Dialog from "@radix-ui/react-dialog";
 import { AlertTriangle, X } from "lucide-react";
 import { Button } from "./button";
+import { useReturnFocus } from "./return-focus";
 
 export function ConfirmDialog({
   open,
@@ -29,6 +30,7 @@ export function ConfirmDialog({
   children?: React.ReactNode;
 }) {
   const [submitting, setSubmitting] = useState(false);
+  const returnFocus = useReturnFocus();
   const isBusy = loading || submitting;
 
   const handleConfirm = async () => {
@@ -50,11 +52,18 @@ export function ConfirmDialog({
     >
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--color-scrim)]/60 backdrop-blur-xs" />
-        <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[92vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-6 shadow-2xl">
+        <Dialog.Content
+          {...returnFocus}
+          className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[92vw] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-6 shadow-2xl"
+        >
           <div className="flex items-start justify-between gap-3">
             <div className="flex items-center gap-2.5">
               <AlertTriangle
-                className={destructive ? "h-5 w-5 shrink-0 text-[var(--color-danger)]" : "h-5 w-5 shrink-0 text-[var(--color-warning)]"}
+                className={
+                  destructive
+                    ? "h-5 w-5 shrink-0 text-[var(--color-danger)]"
+                    : "h-5 w-5 shrink-0 text-[var(--color-warning)]"
+                }
                 aria-hidden="true"
               />
               <Dialog.Title className="font-display text-base font-semibold text-[var(--color-text-primary)]">
@@ -66,7 +75,7 @@ export function ConfirmDialog({
                 type="button"
                 disabled={isBusy}
                 aria-label="Close confirmation dialog"
-                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] disabled:opacity-50"
+                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-xl text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)] disabled:opacity-50 sm:min-h-9 sm:min-w-9"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>

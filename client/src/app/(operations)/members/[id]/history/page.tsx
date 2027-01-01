@@ -3,6 +3,9 @@
 import React, { use, useEffect, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines } from "@/components/ui/skeleton";
 import { useDemoStore } from "@/demo/demo-store";
 import { isDemoMode } from "@/lib/data/mode";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -34,19 +37,21 @@ function ServerMemberHistoryView({ id }: { id: string }) {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Membership & Event History" subtitle={`Member #${id.slice(0, 8)}`} backHref={`/members/${id}`} backLabel="Member profile" />
-      {error ? <p role="alert" className="rounded bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
+      <PageHeader title="Enrolment & Event History" subtitle={`Student #${id.slice(0, 8)}`} backHref={`/members/${id}`} backLabel="Student profile" />
+      <Notice tone="error">{error}</Notice>
 
-      <Card>
-        <CardTitle>Memberships</CardTitle>
-        {!history || history.memberships.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">No memberships recorded.</p>
+      <Card className="space-y-3">
+        <CardTitle>Enrolments</CardTitle>
+        {!history && !error ? (
+          <SkeletonLines label="Loading enrolments" lines={3} />
+        ) : !history || history.memberships.length === 0 ? (
+          <EmptyState title="No enrolments recorded" />
         ) : (
-          <ul className="mt-3 space-y-2 text-sm">
+          <ul className="space-y-2 text-sm">
             {history.memberships.map((m) => (
-              <li key={m.id} className="flex justify-between rounded bg-[var(--color-bg-subtle)] p-2.5">
+              <li key={m.id} className="flex justify-between rounded-xl bg-[var(--color-bg-subtle)] p-2.5">
                 <span className="tabular-nums">
-                  {m.startDate} → {m.endDate}
+                  {m.startDate} – {m.endDate}
                 </span>
                 <span className="font-medium capitalize">{m.status}</span>
               </li>
@@ -55,10 +60,12 @@ function ServerMemberHistoryView({ id }: { id: string }) {
         )}
       </Card>
 
-      <Card>
-        <CardTitle>Membership events (append-only)</CardTitle>
-        {!history || history.events.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">No lifecycle events recorded.</p>
+      <Card className="space-y-3">
+        <CardTitle>Enrolment events (append-only)</CardTitle>
+        {!history && !error ? (
+          <SkeletonLines label="Loading lifecycle events" lines={3} />
+        ) : !history || history.events.length === 0 ? (
+          <EmptyState title="No lifecycle events recorded" />
         ) : (
           <ul className="mt-3 space-y-2 text-sm">
             {history.events.map((ev) => (
@@ -98,22 +105,22 @@ function DemoMemberHistoryView({ id }: { id: string }) {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Membership & Event History"
+        title="Enrolment & Event History"
         subtitle={member ? `${member.firstName} ${member.lastName} (${member.memberCode})` : id}
         backHref={`/members/${id}`}
-        backLabel="Member profile"
+        backLabel="Student profile"
       />
 
-      <Card>
-        <CardTitle>Memberships</CardTitle>
+      <Card className="space-y-3">
+        <CardTitle>Enrolments</CardTitle>
         {memberships.length === 0 ? (
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">No memberships recorded.</p>
+          <EmptyState title="No enrolments recorded" />
         ) : (
-          <ul className="mt-3 space-y-2 text-sm">
+          <ul className="space-y-2 text-sm">
             {memberships.map((m) => (
-              <li key={m.id} className="flex justify-between rounded bg-[var(--color-bg-subtle)] p-2.5">
+              <li key={m.id} className="flex justify-between rounded-xl bg-[var(--color-bg-subtle)] p-2.5">
                 <span className="tabular-nums">
-                  {m.startDate} → {m.endDate}
+                  {m.startDate} – {m.endDate}
                 </span>
                 <span className="font-medium capitalize">{m.status}</span>
               </li>
@@ -123,7 +130,7 @@ function DemoMemberHistoryView({ id }: { id: string }) {
       </Card>
 
       <Card>
-        <CardTitle>Membership events (append-only)</CardTitle>
+        <CardTitle>Enrolment events (append-only)</CardTitle>
         {events.length === 0 ? (
           <p className="mt-2 text-sm text-[var(--color-text-secondary)]">No lifecycle events recorded.</p>
         ) : (

@@ -7,6 +7,7 @@ import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatMoneyMinor } from "@/lib/format";
+import { paymentMethodLabel } from "@/lib/payments";
 
 export interface GeneratedInvoiceLine {
   id: string;
@@ -40,14 +41,6 @@ export interface GeneratedInvoiceDocument {
   issuedAt: string;
 }
 
-export const PAYMENT_METHOD_LABELS: Record<string, string> = {
-  upi_manual: "UPI",
-  cash: "Cash",
-  card_manual: "Card (POS)",
-  bank_transfer: "Bank Transfer",
-  other: "Other",
-};
-
 export function PaidInvoiceReceiptCard({
   doc,
   onBack,
@@ -79,7 +72,7 @@ export function PaidInvoiceReceiptCard({
           </span>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <p className="text-[11px] font-semibold tracking-wider text-[var(--color-success-text)] uppercase">
+              <p className="text-xs font-semibold text-[var(--color-success-text)]">
                 Payment Successful · Invoice &amp; Receipt Generated
               </p>
               <StatusBadge tone={statusTone} label={statusLabel.replace("_", " ")} />
@@ -123,7 +116,7 @@ export function PaidInvoiceReceiptCard({
         <div>
           <dt className="text-xs text-[var(--color-text-secondary)]">Payment Method</dt>
           <dd className="font-medium text-[var(--color-text-primary)]">
-            {PAYMENT_METHOD_LABELS[doc.method] ?? doc.method}
+            {paymentMethodLabel(doc.method)}
             {doc.reference ? ` · Ref: ${doc.reference}` : ""}
           </dd>
         </div>
@@ -193,7 +186,7 @@ export function PaidInvoiceReceiptCard({
               : ""}
           </span>
         </div>
-        <span className="font-mono text-[11px]">Pay ID: {doc.paymentId}</span>
+        <span className="font-mono text-xs">Pay ID: {doc.paymentId}</span>
       </div>
 
       {/* Course of Action Controls */}
@@ -210,7 +203,7 @@ export function PaidInvoiceReceiptCard({
           <div className="flex flex-wrap gap-2">
             {doc.memberId ? (
               <Button asChild size="sm" variant="secondary">
-                <Link href={`/members/${doc.memberId}`}>View member profile →</Link>
+                <Link href={`/members/${doc.memberId}`}>View student profile</Link>
               </Button>
             ) : null}
             {primaryActionLabel && onPrimaryAction ? (

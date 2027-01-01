@@ -46,7 +46,7 @@ async function previewImport(context: Context) {
       headers,
       body,
       duplex: "half",
-      redirect: "error",
+      redirect: "manual", // Workers refuse "error"; a redirect is not "ok", so it still fails.
     };
     upstream = await createSupabaseFetch(25000)(new URL("/functions/v1/forge-csv-preview", endpoint), request);
   } catch {

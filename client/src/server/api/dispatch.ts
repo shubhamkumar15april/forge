@@ -4,6 +4,7 @@ import { STATUS_CODES } from "node:http";
 import type { NextRequest } from "next/server";
 import { authenticate, csrf, validateCsrfRequest, hasValidSessionCookie, sessionCookie } from "../features/identity/session";
 import { burstThrottle, clientAddress } from "../features/identity/credentials";
+import { customRoleAllows } from "../domain/route-permissions";
 import { hash } from "../platform/crypto";
 import { withDatabase } from "../platform/postgres";
 import { identify, makeContext, type Context, type Route } from "./context";
@@ -11,9 +12,10 @@ import { apiPrefix } from "./paths";
 import { forbidden, Problem } from "./problem";
 import { routes } from "./registry";
 import { createRouteMatcher } from "./router";
+import { canOpenSection, sectionForApiPath } from "../../lib/access/sections";
 
 const matchRoute = createRouteMatcher(routes);
-const passwordChangeRoutes = new Set(["/session", "/auth/logout", "/auth/change-password", "/health"]);
+const passwordChangeRoutes = new Set(["/session", "/bootstrap", "/auth/logout", "/auth/change-password", "/health"]);
 const problemType = "https://forge.invalid/problems/";
 
 async function authorize(context: Context, route: Route, skipCsrf: boolean): Promise<void> {
@@ -24,7 +26,15 @@ async function authorize(context: Context, route: Route, skipCsrf: boolean): Pro
   }
   if (route.access !== "public") {
     const actor = identify(context);
+    // A custom role is a complete list of what the person may do, so it replaces both checks below.
+    if (actor.permissions) {
+      if (!customRoleAllows(actor.permissions, route.method, route.path)) forbidden("Your role does not include this. Ask your super admin to add it.");
+      return;
+    }
     if (route.access !== "session" && !route.access.includes(actor.role)) forbidden();
+    if (!canOpenSection(actor.role, actor.sectionAccess, sectionForApiPath(route.path))) {
+      forbidden("Your super admin has not given you access to this section.");
+    }
   }
 }
 

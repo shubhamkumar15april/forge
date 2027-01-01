@@ -6,7 +6,8 @@ import { created, etag, identify, matchVersion, type Context, type Route } from 
 import { gymDay } from "../domain/dates";
 import { id } from "../platform/crypto";
 import { insert } from "../platform/postgres";
-import { invalid, missing } from "../api/problem";
+import { conflict, invalid, missing } from "../api/problem";
+import { normalizePhone } from "./members";
 
 type Trainer = {
   id: string; name: string; specialty: string; phone: string | null; email: string | null;
@@ -18,7 +19,7 @@ async function trainer(context: Context, lock = false): Promise<Trainer> {
     `SELECT id,name,specialty,phone,email,status,version FROM forge.trainers WHERE id=$1 AND branch_id=$2${lock ? " FOR UPDATE" : ""}`,
     [context.params.id, identify(context).branchId],
   );
-  if (!result) missing("Trainer not found.");
+  if (!result) missing("Instructor not found.");
   return result;
 }
 
@@ -27,6 +28,26 @@ async function availability(context: Context) {
     SELECT id,starts_at AS "startsAt",ends_at AS "endsAt" FROM forge.trainer_availability
     WHERE trainer_id=$1 AND branch_id=$2 ORDER BY starts_at,id
   `, [context.params.id, identify(context).branchId]);
+}
+
+/** The last ten digits: what two ways of writing one mobile number have in common. */
+const mobileKey = (phone: string | null | undefined) => phone?.replace(/\D/g, "").slice(-10) ?? "";
+
+/** Stored with the country code, and never shared by two instructors of a branch. */
+async function trainerPhone(context: Context, raw: unknown, existing?: Trainer): Promise<string | null> {
+  const given = optional(raw, "phone", 40)?.trim() || null;
+  if (!given) return null;
+  if (given === existing?.phone) return given;
+  const phone = normalizePhone(given, (await branch(context)).defaultCountryCode)!;
+  if (mobileKey(phone) === mobileKey(existing?.phone)) return phone;
+  const a = identify(context);
+  await context.db.rows("SELECT pg_advisory_xact_lock(hashtext($1))", [`trainer-phone:${a.branchId}:${mobileKey(phone)}`]);
+  const other = await context.db.one<{ name: string }>(
+    "SELECT name FROM forge.trainers WHERE branch_id=$1 AND id<>$2 AND right(regexp_replace(phone,'\\D','','g'),10)=$3 LIMIT 1",
+    [a.branchId, existing?.id ?? "", mobileKey(phone)],
+  );
+  if (other) conflict(`This mobile number already belongs to instructor ${other.name}.`, "duplicate-phone");
+  return phone;
 }
 
 async function upsertTrainer(context: Context, update: boolean) {
@@ -38,7 +59,7 @@ async function upsertTrainer(context: Context, update: boolean) {
     const result = {
       id: existing?.id ?? id("tr"), name: input.name == null && existing ? existing.name : string(input.name, "name"),
       specialty: input.specialty == null ? existing?.specialty ?? "" : optional(input.specialty, "specialty") ?? "",
-      phone: input.phone == null ? existing?.phone ?? null : optional(input.phone, "phone", 40),
+      phone: input.phone == null ? existing?.phone ?? null : await trainerPhone(context, input.phone, existing),
       email: input.email == null ? existing?.email ?? null : optional(input.email, "email", 320),
       status: update && input.status != null ? choice(input.status, "status", ["active", "inactive"]) : existing?.status ?? "active",
       version: (existing?.version ?? 0) + 1,

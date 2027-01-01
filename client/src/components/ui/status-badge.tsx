@@ -1,20 +1,15 @@
 import * as React from "react";
-import { AlertTriangle, CheckCircle2, Clock, PauseCircle, XCircle } from "lucide-react";
+import { CheckCircle2, Circle, Clock, PauseCircle, XCircle } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type ForgeStatusTone = "active" | "warning" | "danger" | "neutral" | "scheduled";
 
 const STATUS_STYLE: Record<ForgeStatusTone, string> = {
-  active:
-    "border-[var(--color-success)]/30 bg-[var(--color-success-bg)] text-[var(--color-success-text)]",
-  warning:
-    "border-[var(--color-warning)]/30 bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
-  danger:
-    "border-[var(--color-danger)]/30 bg-[var(--color-danger-bg)] text-[var(--color-danger-text)]",
-  neutral:
-    "border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]",
-  scheduled:
-    "border-[var(--color-accent-text)]/30 bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]",
+  active: "border-[var(--color-success)]/20 bg-[var(--color-success-bg)] text-[var(--color-success-text)]",
+  warning: "border-[var(--color-warning)]/20 bg-[var(--color-warning-bg)] text-[var(--color-warning-text)]",
+  danger: "border-[var(--color-danger)]/20 bg-[var(--color-danger-bg)] text-[var(--color-danger-text)]",
+  neutral: "border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]",
+  scheduled: "border-[var(--color-accent-text)]/20 bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]",
 };
 
 function StatusIcon({ tone }: { tone: ForgeStatusTone }) {
@@ -29,22 +24,14 @@ function StatusIcon({ tone }: { tone: ForgeStatusTone }) {
     case "scheduled":
       return <Clock className={iconClass} aria-hidden="true" />;
     default:
-      return <AlertTriangle className={iconClass} aria-hidden="true" />;
+      return <Circle className={iconClass} aria-hidden="true" />;
   }
 }
 
 /**
- * Status badge always combines icon + text (never colour alone) at WCAG 2.2 AA contrast (Part 1 A24.2).
+ * Status badge always combines icon + text (never colour alone) at WCAG 2.2 AA contrast.
  */
-export function StatusBadge({
-  tone,
-  label,
-  className,
-}: {
-  tone: ForgeStatusTone;
-  label: string;
-  className?: string;
-}) {
+export function StatusBadge({ tone, label, className }: { tone: ForgeStatusTone; label: string; className?: string }) {
   return (
     <span
       className={cn(
@@ -57,4 +44,44 @@ export function StatusBadge({
       <span>{label}</span>
     </span>
   );
+}
+
+/** Invoice payment status as the desk says it: Paid, Partly paid, Due, Overdue or Void. */
+export function invoicePaymentStatus(
+  status: string,
+  outstandingMinor?: number | null,
+  due?: { on: string; today: string },
+): { tone: ForgeStatusTone; label: string } {
+  if (due && due.on < due.today && status !== "paid" && status !== "void" && outstandingMinor !== 0) {
+    return { tone: "danger", label: "Overdue" };
+  }
+  switch (status) {
+    case "paid":
+      return { tone: "active", label: "Paid" };
+    case "partially_paid":
+      return { tone: "warning", label: "Partly paid" };
+    case "void":
+      return { tone: "neutral", label: "Void" };
+    default:
+      return outstandingMinor === 0
+        ? { tone: "active", label: "Paid" }
+        : { tone: due ? "warning" : "danger", label: "Due" };
+  }
+}
+
+/** Enrolment or student access status → badge tone. */
+export function membershipStatusTone(status: string): ForgeStatusTone {
+  switch (status) {
+    case "active":
+      return "active";
+    case "scheduled":
+      return "scheduled";
+    case "frozen":
+      return "warning";
+    case "expired":
+    case "cancelled":
+      return "danger";
+    default:
+      return "neutral";
+  }
 }

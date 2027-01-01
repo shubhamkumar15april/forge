@@ -16,7 +16,7 @@ async function retain(context: Context) {
   const b = await branch(context);
   const a = identify(context);
   const input = await json(context);
-  if (!Array.isArray(input.memberIds) || !input.memberIds.length || input.memberIds.length > 1000) invalid("Select between 1 and 1000 members.");
+  if (!Array.isArray(input.memberIds) || !input.memberIds.length || input.memberIds.length > 1000) invalid("Select between 1 and 1000 students.");
   const memberIds = [...new Set(input.memberIds.map(value => string(value, "memberId", 64)))];
   await verifyOwnerStepUp(context, input, "retention.confirm_delete");
   return context.db.transaction(async () => {

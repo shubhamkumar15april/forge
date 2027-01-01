@@ -10,12 +10,20 @@ export type Branch = {
   defaultCountryCode: string; financialYearStartMonth: number; isDefault: boolean; version: number;
 };
 
+/**
+ * The caller's active branch. Plain reads reuse the row that `authenticate` loaded
+ * with the session (no extra database round trip). A locked read always goes to the
+ * database and drops that copy, because the handler is about to change the branch.
+ */
 export async function branch(context: Context, lock = false): Promise<Branch> {
+  const branchId = identify(context).branchId;
+  if (!lock && context.branchCache?.id === branchId) return { ...context.branchCache };
   const result = await context.db.one<Branch>(
     `SELECT ${branchProjection} FROM forge.branches b WHERE b.id=$1${lock ? " FOR UPDATE" : ""}`,
-    [identify(context).branchId],
+    [branchId],
   );
   if (!result) missing("Branch not found.");
+  context.branchCache = lock ? undefined : { ...result };
   return result;
 }
 

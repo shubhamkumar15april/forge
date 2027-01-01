@@ -20,12 +20,17 @@ import {
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonStats } from "@/components/ui/skeleton";
+import { SummaryCard } from "@/components/ui/summary-card";
+import { TableRegion } from "@/components/ui/table-region";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { useDemoStore } from "@/demo/demo-store";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { useCustomization } from "@/lib/customization/preferences";
 import { isDemoMode } from "@/lib/data/mode";
 import { formatMoneyMinor } from "@/lib/format";
+import { AnalyticsView } from "@/components/analytics/analytics-view";
 
 interface InsightsSummary {
   period: string;
@@ -49,7 +54,7 @@ interface AttentionList {
   dueLeadFollowUpsCount: number;
 }
 
-function DemoInsightsView() {
+function DemoInsightsView({ tabs }: { tabs: React.ReactNode }) {
   const { state, getDerivedMemberStatus, getInvoiceOutstandingMinor } = useDemoStore();
   const activeMembers = state.members.filter((m) => getDerivedMemberStatus(m.id) === "active").length;
   const totalPaymentsMinor =
@@ -75,11 +80,12 @@ function DemoInsightsView() {
           <Button asChild>
             <Link href="/members/new">
               <Plus className="h-4 w-4" aria-hidden="true" />
-              <span>Add member</span>
+              <span>Add student</span>
             </Link>
           </Button>
         }
       />
+      {tabs}
 
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="secondary">
@@ -102,37 +108,26 @@ function DemoInsightsView() {
         </Button>
       </div>
 
-      <section aria-label="Period metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
-            <span>Active members</span>
-            <Users className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <p className="font-display tabular-nums text-2xl font-bold">{activeMembers}</p>
-          <p className="text-[11px] text-[var(--color-text-secondary)]">
-            {state.members.length} total members · As recorded in Forge
-          </p>
-        </Card>
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
-            <span>Net cash collected</span>
-            <CreditCard className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <p className="font-display tabular-nums text-2xl font-bold">
-            {formatMoneyMinor(totalPaymentsMinor, state.branch.currency)}
-          </p>
-          <p className="text-[11px] text-[var(--color-text-secondary)]">As recorded in Forge; demo workspace</p>
-        </Card>
-        <Card className="space-y-3">
-          <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
-            <span>Outstanding payments</span>
-            <Activity className="h-4 w-4" aria-hidden="true" />
-          </div>
-          <p className="font-display tabular-nums text-2xl font-bold">
-            {formatMoneyMinor(unpaidMinor, state.branch.currency)}
-          </p>
-          <p className="text-[11px] text-[var(--color-text-secondary)]">Unpaid invoices · demo records</p>
-        </Card>
+      <section aria-label="Period metrics" className="stat-strip grid-cols-1 sm:grid-cols-3">
+        <SummaryCard
+          label="Active students"
+          value={activeMembers}
+          hint={`${state.members.length} total students · As recorded in Forge`}
+          icon={Users}
+        />
+        <SummaryCard
+          label="Net cash collected"
+          value={formatMoneyMinor(totalPaymentsMinor, state.branch.currency)}
+          hint="As recorded in Forge; demo workspace"
+          icon={CreditCard}
+        />
+        <SummaryCard
+          label="Outstanding payments"
+          value={formatMoneyMinor(unpaidMinor, state.branch.currency)}
+          hint="Unpaid invoices · demo records"
+          tone={unpaidMinor > 0 ? "warning" : "neutral"}
+          icon={Activity}
+        />
       </section>
 
       <Card className="space-y-4">
@@ -180,7 +175,7 @@ function DemoInsightsView() {
   );
 }
 
-function ServerInsightsView() {
+function ServerInsightsView({ tabs }: { tabs: React.ReactNode }) {
   const { authenticated, apiFetch } = useSession();
   const { prefs } = useCustomization();
   const insView = prefs.views.insights;
@@ -236,7 +231,7 @@ function ServerInsightsView() {
                 aria-label="Insights period"
                 value={period}
                 onChange={(e) => setPeriodOverride(e.target.value as typeof period)}
-                className="min-h-11 rounded-lg border border-[var(--color-border)] px-3 py-1.5 text-sm text-[var(--color-text-primary)]"
+                className="field field-sm w-auto"
               >
                 <option value="7d">Last 7 days</option>
                 <option value="30d">Last 30 days</option>
@@ -262,12 +257,13 @@ function ServerInsightsView() {
             <Button asChild>
               <Link href="/members/new">
                 <Plus className="h-4 w-4" aria-hidden="true" />
-                <span>Add member</span>
+                <span>Add student</span>
               </Link>
             </Button>
           </div>
         }
       />
+      {tabs}
 
       <div className="flex flex-wrap gap-2">
         <Button asChild variant="secondary">
@@ -290,88 +286,46 @@ function ServerInsightsView() {
         </Button>
       </div>
 
-      {error ? (
-        <p role="alert" className="rounded-xl border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
 
       {!summary && !error ? (
-        <div role="status" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4" aria-busy="true" aria-label="Loading analytics">
-          {[1, 2, 3, 4].map((n) => (
-            <div key={n} className="h-28 animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)]" />
-          ))}
+        <div role="status" aria-label="Loading analytics">
+          <span className="sr-only">Loading analytics…</span>
+          <SkeletonStats stats={4} />
         </div>
       ) : null}
 
       {summary ? (
         <>
-          <section aria-label="Period metrics" className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Card className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
-                <span>Net cash collected</span>
-                <CreditCard className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <p className="font-display tabular-nums text-2xl font-bold text-[var(--color-text-primary)]">
-                {formatMoneyMinor(summary.netCashCollectedMinor, summary.currency)}
-              </p>
-              <div className="flex items-center justify-between text-[11px] text-[var(--color-text-secondary)]">
-                <span>{summary.limitations}</span>
-                <Link href="/billing" aria-label="View billing" className="-m-1.5 inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg hover:bg-[var(--color-bg-subtle)]">
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-            </Card>
-
-            <Card className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
-                <span>Gross payments</span>
-                <FileText className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <p className="font-display tabular-nums text-2xl font-bold text-[var(--color-text-primary)]">
-                {formatMoneyMinor(summary.grossPaymentsMinor, summary.currency)}
-              </p>
-              <div className="flex items-center justify-between text-[11px] text-[var(--color-text-secondary)]">
-                <span>
-                  {summary.fromDay} .. {summary.toDay}
-                </span>
-                <Link href="/billing" aria-label="View payments" className="-m-1.5 inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg hover:bg-[var(--color-bg-subtle)]">
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-            </Card>
-
-            <Card className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
-                <span>Net expenses</span>
-                <Activity className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <p className="font-display tabular-nums text-2xl font-bold text-[var(--color-text-primary)]">
-                {formatMoneyMinor(summary.netExpensesMinor, summary.currency)}
-              </p>
-              <div className="flex items-center justify-between text-[11px] text-[var(--color-text-secondary)]">
-                <span>Source: expenses</span>
-                <Link href="/expenses" aria-label="View expenses" className="-m-1.5 inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg hover:bg-[var(--color-bg-subtle)]">
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-            </Card>
-
-            <Card className="space-y-3">
-              <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
-                <span>Check-ins</span>
-                <Fingerprint className="h-4 w-4" aria-hidden="true" />
-              </div>
-              <p className="font-display tabular-nums text-2xl font-bold text-[var(--color-text-primary)]">
-                {summary.checkInsCount}
-              </p>
-              <div className="flex items-center justify-between text-[11px] text-[var(--color-text-secondary)]">
-                <span>Source: attendance</span>
-                <Link href="/attendance" aria-label="View attendance" className="-m-1.5 inline-flex min-h-9 min-w-9 items-center justify-center rounded-lg hover:bg-[var(--color-bg-subtle)]">
-                  <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-                </Link>
-              </div>
-            </Card>
+          <section aria-label="Period metrics" className="stat-strip grid-cols-1 sm:grid-cols-2 xl:grid-cols-4">
+            <SummaryCard
+              label="Net cash collected"
+              value={formatMoneyMinor(summary.netCashCollectedMinor, summary.currency)}
+              hint={summary.limitations}
+              icon={CreditCard}
+              href="/billing"
+            />
+            <SummaryCard
+              label="Gross payments"
+              value={formatMoneyMinor(summary.grossPaymentsMinor, summary.currency)}
+              hint={`${summary.fromDay} to ${summary.toDay}`}
+              icon={FileText}
+              href="/billing"
+            />
+            <SummaryCard
+              label="Net expenses"
+              value={formatMoneyMinor(summary.netExpensesMinor, summary.currency)}
+              hint="Source: expenses"
+              icon={Activity}
+              href="/expenses"
+            />
+            <SummaryCard
+              label="Check-ins"
+              value={summary.checkInsCount}
+              hint="Source: attendance"
+              icon={Fingerprint}
+              href="/attendance"
+            />
           </section>
 
           <div className="grid gap-6 lg:grid-cols-5">
@@ -445,11 +399,11 @@ function ServerInsightsView() {
                   </div>
                   <Sparkles className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
                 </div>
-                <span className="inline-block rounded-full border border-[var(--color-border)] bg-[var(--color-accent-soft)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--color-accent-text)]">
+                <span className="inline-block rounded-full border border-[var(--color-border)] bg-[var(--color-accent-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--color-accent-text)]">
                   Rule-based · AI not connected
                 </span>
                 <h3 className="font-display text-lg font-bold text-[var(--color-text-primary)]">
-                  Keep your members connected
+                  Keep your students connected
                 </h3>
                 <p className="text-xs text-[var(--color-text-secondary)]">
                   Deterministic counts based only on recorded attendance, invoices, and maintenance records.
@@ -458,11 +412,11 @@ function ServerInsightsView() {
               <div className="space-y-2">
                 <Button asChild className="w-full">
                   <Link href="/members">
-                    <span>Review member attendance</span>
+                    <span>Review student attendance</span>
                     <ArrowRight className="h-4 w-4" aria-hidden="true" />
                   </Link>
                 </Button>
-                <p className="text-[11px] text-[var(--color-text-secondary)]">
+                <p className="text-xs text-[var(--color-text-secondary)]">
                   Not a churn prediction. No automated messages are sent.
                 </p>
               </div>
@@ -500,24 +454,24 @@ function ServerInsightsView() {
                     </div>
                   ))}
                 </div>
-                <div tabIndex={0} role="region" aria-label="Daily check-ins data table container" className="max-h-72 overflow-auto">
-                  <table className="w-full text-left text-xs" aria-label="Daily check-ins data table">
+                <TableRegion label="Daily check-ins data table container" className="max-h-72">
+                  <table className="data-table w-full text-left text-xs" aria-label="Daily check-ins data table">
                     <thead>
-                      <tr className="border-b border-[var(--color-border)] text-[var(--color-text-secondary)]">
-                        <th className="py-1.5 pr-4">Day</th>
-                        <th className="py-1.5">Check-ins</th>
+                      <tr>
+                        <th>Day</th>
+                        <th className="text-right">Check-ins</th>
                       </tr>
                     </thead>
                     <tbody>
                       {summary.attendanceSeries.slice(0, insView.pageSize).map((pt) => (
-                        <tr key={pt.day} className="border-b border-[var(--color-border)]">
-                          <td className={`${insView.density === "compact" ? "py-1" : "py-1.5"} pr-4 font-mono`}>{pt.day}</td>
-                          <td className={`tabular-nums ${insView.density === "compact" ? "py-1" : "py-1.5"} font-semibold`}>{pt.count}</td>
+                        <tr key={pt.day}>
+                          <td className={`${insView.density === "compact" ? "py-1" : "py-1.5"} font-mono`}>{pt.day}</td>
+                          <td className={`tabular-nums ${insView.density === "compact" ? "py-1" : "py-1.5"} text-right font-semibold`}>{pt.count}</td>
                         </tr>
                       ))}
                     </tbody>
                   </table>
-                </div>
+                </TableRegion>
               </div>
             )}
           </Card>
@@ -527,6 +481,42 @@ function ServerInsightsView() {
   );
 }
 
+type Tab = "trends" | "daily";
+
 export default function InsightsPage() {
-  return isDemoMode() ? <DemoInsightsView /> : <ServerInsightsView />;
+  const [tab, setTab] = useState<Tab>("trends");
+  const tabs = (
+    <div role="tablist" aria-label="Analytics" className="tab-bar">
+      {([["trends", "Trends"], ["daily", "Daily figures"]] as const).map(([key, label]) => (
+        <button
+          key={key}
+          type="button"
+          role="tab"
+          id={`insights-${key}`}
+          aria-controls="insights-panel"
+          aria-selected={tab === key}
+          aria-current={tab === key ? "true" : undefined}
+          onClick={() => setTab(key)}
+          className="tab-link shrink-0"
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <div id="insights-panel" role="tabpanel" aria-labelledby={`insights-${tab}`} className="space-y-4">
+      {tab === "trends" ? (
+        <>
+          <PageHeader title="Analytics" subtitle="How the academy is doing over time" />
+          {tabs}
+          <AnalyticsView />
+        </>
+      ) : isDemoMode() ? (
+        <DemoInsightsView tabs={tabs} />
+      ) : (
+        <ServerInsightsView tabs={tabs} />
+      )}
+    </div>
+  );
 }

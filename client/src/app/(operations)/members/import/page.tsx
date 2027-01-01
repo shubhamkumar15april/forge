@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
+import { can } from "@/lib/access/permissions";
 
 interface ImportErrorRow {
   rowNumber: number;
@@ -107,9 +108,9 @@ export default function MemberCsvImportPage() {
   if (demo) {
     return (
       <Card>
-        <CardTitle>Member CSV Import (Demo)</CardTitle>
+        <CardTitle>Student CSV Import (Demo)</CardTitle>
         <p className="mt-2 text-sm text-[var(--color-text-secondary)]">
-          Two-stage CSV import preview and Owner-confirmed apply runs in server mode.
+          Two-stage CSV import preview and Super admin-confirmed apply runs in server mode.
         </p>
       </Card>
     );
@@ -118,11 +119,11 @@ export default function MemberCsvImportPage() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Member CSV Import"
-        subtitle="Preview rows with zero writes before Owner confirmation"
+        title="Student CSV Import"
+        subtitle="Preview rows with zero writes before Super admin confirmation"
         actions={
           <Button asChild variant="secondary">
-            <Link href="/members">Back to members</Link>
+            <Link href="/members">Back to students</Link>
           </Button>
         }
       />
@@ -185,12 +186,12 @@ export default function MemberCsvImportPage() {
                 Total rows: {preview.totalRows} · Valid: {preview.validRowCount} · Errors: {preview.errorCount}
               </p>
             </div>
-            {user?.role === "owner" ? (
+            {can(user, "students.import_apply") ? (
               <Button type="button" disabled={preview.validRowCount === 0 || submitting} onClick={() => setApplyOpen(true)}>
                 Apply {preview.validRowCount} valid rows
               </Button>
             ) : (
-              <p className="text-xs font-medium text-[var(--color-warning-text)]">Owner confirmation required to apply import.</p>
+              <p className="text-xs font-medium text-[var(--color-warning-text)]">Super admin confirmation required to apply import.</p>
             )}
           </div>
 
@@ -222,8 +223,8 @@ export default function MemberCsvImportPage() {
       <ConfirmDialog
         open={applyOpen}
         onOpenChange={setApplyOpen}
-        title="Confirm member CSV import"
-        description="This will create new active member records for all valid rows not already present by phone or legacy reference."
+        title="Confirm student CSV import"
+        description="This will create new active student records for all valid rows not already present by phone or legacy reference."
         consequence={`Exact import count: ${preview?.validRowCount ?? 0} valid rows (${preview?.errorCount ?? 0} invalid rows excluded).`}
         confirmLabel={`Confirm import (${preview?.validRowCount ?? 0} rows)`}
         destructive={false}

@@ -6,6 +6,8 @@ import { useRouter } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
 
@@ -96,14 +98,12 @@ export default function SetupPage() {
     <div className="mx-auto w-full max-w-xl space-y-6">
       <PageHeader
         title="Initial Forge Setup"
-        subtitle="Configure your gym branch, local timezone, currency, and primary Owner account"
+        subtitle="Configure your first academy branch, local timezone, currency, and primary Super admin account"
       />
 
       {statusError ? (
         <Card className="space-y-3">
-          <p role="alert" className="text-sm font-medium text-[var(--color-danger-text)]">
-            {statusError}
-          </p>
+          <Notice tone="error">{statusError}</Notice>
           <Button asChild variant="secondary" allowOffline>
             <Link href="/login">Back to Sign in</Link>
           </Button>
@@ -127,40 +127,40 @@ export default function SetupPage() {
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label htmlFor="setup-token" className="mb-1 block text-sm font-medium">
-                One-time setup token (required)
+                One-time setup token<RequiredMark />
               </label>
               <input
                 id="setup-token"
                 required
                 value={setupToken}
                 onChange={(e) => setSetupToken(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm font-mono"
+                className="field w-full font-mono"
               />
             </div>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="branch-name" className="mb-1 block text-sm font-medium">
-                  Branch name (required)
+                  Branch name<RequiredMark />
                 </label>
                 <input
                   id="branch-name"
                   required
                   value={branchName}
                   onChange={(e) => setBranchName(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field w-full"
                 />
               </div>
               <div>
                 <label htmlFor="branch-tz" className="mb-1 block text-sm font-medium">
-                  IANA Time zone (required)
+                  IANA Time zone<RequiredMark />
                 </label>
                 <input
                   id="branch-tz"
                   required
                   value={timeZone}
                   onChange={(e) => setTimeZone(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field w-full"
                 />
               </div>
             </div>
@@ -176,7 +176,7 @@ export default function SetupPage() {
                   maxLength={3}
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value.toUpperCase())}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 font-mono text-sm uppercase"
+                  className="field w-full font-mono uppercase"
                 />
               </div>
               <div>
@@ -188,7 +188,7 @@ export default function SetupPage() {
                   required
                   value={defaultCountryCode}
                   onChange={(e) => setDefaultCountryCode(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field w-full"
                 />
               </div>
               <div>
@@ -199,7 +199,7 @@ export default function SetupPage() {
                   id="branch-fy"
                   value={fyStartMonth}
                   onChange={(e) => setFyStartMonth(Number(e.target.value))}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field w-full"
                 >
                   {[
                     "January", "February", "March", "April", "May", "June",
@@ -216,19 +216,19 @@ export default function SetupPage() {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label htmlFor="owner-name" className="mb-1 block text-sm font-medium">
-                  Owner display name (required)
+                  Super admin display name<RequiredMark />
                 </label>
                 <input
                   id="owner-name"
                   required
                   value={ownerName}
                   onChange={(e) => setOwnerName(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field w-full"
                 />
               </div>
               <div>
                 <label htmlFor="owner-email" className="mb-1 block text-sm font-medium">
-                  Owner email (required)
+                  Super admin email<RequiredMark />
                 </label>
                 <input
                   id="owner-email"
@@ -236,14 +236,14 @@ export default function SetupPage() {
                   required
                   value={ownerEmail}
                   onChange={(e) => setOwnerEmail(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field w-full"
                 />
               </div>
             </div>
 
             <div>
               <label htmlFor="owner-password" className="mb-1 block text-sm font-medium">
-                Owner password (minimum 12 characters, required)
+                Super admin password (minimum 12 characters)<RequiredMark />
               </label>
               <div className="relative">
                 <input
@@ -253,7 +253,7 @@ export default function SetupPage() {
                   required
                   value={ownerPassword}
                   onChange={(e) => setOwnerPassword(e.target.value)}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border)] py-2 pr-16 pl-3 text-sm"
+                  className="field w-full pr-16"
                 />
                 <button
                   type="button"
@@ -265,13 +265,9 @@ export default function SetupPage() {
               </div>
             </div>
 
-            {error ? (
-              <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
-                {error}
-              </p>
-            ) : null}
+            <Notice tone="error">{error}</Notice>
 
-            <Button type="submit" disabled={submitting} className="w-full">
+            <Button type="submit" loading={submitting} className="w-full">
               {submitting ? "Initializing branch..." : "Initialize Forge"}
             </Button>
 

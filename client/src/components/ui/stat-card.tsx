@@ -17,10 +17,10 @@ export function StatCard({
   limitation?: string;
 }) {
   return (
-    <Card className="flex flex-col justify-between gap-2">
+    <Card className="flex flex-col justify-between gap-2 p-4">
       <div>
-        <p className="text-xs font-medium text-[var(--color-text-secondary)]">{label}</p>
-        <p className="font-display tabular-nums mt-1.5 text-2xl font-bold tracking-tight text-[var(--color-text-primary)]">
+        <p className="text-sm text-[var(--color-text-secondary)]">{label}</p>
+        <p className="stat-value font-display mt-1.5 text-[22px] leading-8 font-semibold tracking-tight text-[var(--color-text-primary)] tabular-nums">
           {value}
         </p>
       </div>

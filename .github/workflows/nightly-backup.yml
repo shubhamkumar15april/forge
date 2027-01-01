@@ -1,0 +1,98 @@
+name: Nightly encrypted backup
+
+# Runs scripts/backup.mjs every night, verifies the archive, and uploads it to a
+# private Cloudflare R2 bucket. Keep 30 days with an R2 lifecycle rule on the
+# bucket (see docs/RUNBOOK.md). A failed run emails the repository admins.
+on:
+  schedule:
+    - cron: "30 20 * * *" # 02:00 IST
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: nightly-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      FORGE_MIGRATION_DATABASE_URL: ${{ secrets.FORGE_MIGRATION_DATABASE_URL }}
+      FORGE_BACKUP_KEYS: ${{ secrets.FORGE_BACKUP_KEYS }}
+      FORGE_BACKUP_KEY_ID: ${{ secrets.FORGE_BACKUP_KEY_ID }}
+      R2_ACCOUNT_ID: ${{ secrets.R2_ACCOUNT_ID }}
+      R2_BACKUP_BUCKET: ${{ secrets.R2_BACKUP_BUCKET }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+      AWS_DEFAULT_REGION: auto
+    steps:
+      - name: Check configuration
+        id: config
+        run: |
+          missing=""
+          for name in FORGE_MIGRATION_DATABASE_URL FORGE_BACKUP_KEYS FORGE_BACKUP_KEY_ID R2_ACCOUNT_ID R2_BACKUP_BUCKET AWS_ACCESS_KEY_ID AWS_SECRET_ACCESS_KEY; do
+            [ -n "${!name}" ] || missing="$missing $name"
+          done
+          if [ -n "$missing" ]; then
+            echo "::warning::Backups are not configured yet. Missing secrets:$missing"
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout repository (SHA-256)
+        if: steps.config.outputs.ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags --depth=1 origin "$GITHUB_SHA"
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+          git checkout --force FETCH_HEAD
+
+      - uses: actions/setup-node@v4
+        if: steps.config.outputs.ready == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+
+      - name: Install PostgreSQL 17 client and dependencies
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y -qq postgresql-client-17
+          echo "FORGE_PG_BIN=/usr/lib/postgresql/17/bin" >> "$GITHUB_ENV"
+          npm ci --prefix client --omit=dev --ignore-scripts
+
+      - name: Create and verify encrypted backup
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          stamp=$(date -u +%Y-%m-%dT%H%M%SZ)
+          echo "STAMP=$stamp" >> "$GITHUB_ENV"
+          mkdir -p "$RUNNER_TEMP/backup"
+          node client/scripts/backup.mjs create "$RUNNER_TEMP/backup/forge-$stamp.frgbkp"
+          node client/scripts/backup.mjs tombstones "$RUNNER_TEMP/backup/tombstones-$stamp.frgbkp"
+          node client/scripts/backup.mjs verify "$RUNNER_TEMP/backup/forge-$stamp.frgbkp"
+          node client/scripts/backup.mjs verify "$RUNNER_TEMP/backup/tombstones-$stamp.frgbkp"
+
+      - name: Upload to R2
+        if: steps.config.outputs.ready == 'true'
+        run: |
+          endpoint="https://${R2_ACCOUNT_ID}.r2.cloudflarestorage.com"
+          day=$(date -u +%Y/%m/%d)
+          aws s3 cp --only-show-errors --endpoint-url "$endpoint" \
+            "$RUNNER_TEMP/backup/forge-$STAMP.frgbkp" "s3://${R2_BACKUP_BUCKET}/daily/$day/forge-$STAMP.frgbkp"
+          aws s3 cp --only-show-errors --endpoint-url "$endpoint" \
+            "$RUNNER_TEMP/backup/tombstones-$STAMP.frgbkp" "s3://${R2_BACKUP_BUCKET}/tombstones/$day/tombstones-$STAMP.frgbkp"
+          echo "Uploaded backup for $STAMP"
+
+      - name: Remove local copies
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/backup"

@@ -97,6 +97,39 @@
         }
       }
     },
+    "/api/v1/bootstrap": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "GetBootstrap",
+        "summary": "Everything the app shell needs on page load, in one call",
+        "parameters": [
+          {
+            "name": "brandVersion",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "description": "Version of the brand the browser has cached; the brand is left out when it is still current."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BootstrapResponseDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/auth/login": {
       "post": {
         "tags": [
@@ -283,6 +316,27 @@
         "responses": {
           "200": {
             "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/overview/alerts": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "GetOverviewAlerts",
+        "summary": "Active students and header badge flags (cheap; for the app header)",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OverviewAlertsDto"
+                }
+              }
+            }
           }
         }
       }
@@ -772,19 +826,71 @@
             }
           }
         ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "summary": "Delete a student. Personal details and files go; money records stay."
+      }
+    },
+    "/api/v1/member-files": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Get a link to upload a student's photo or ID document",
+        "operationId": "CreateStudentFileUpload",
         "requestBody": {
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/DeleteMemberRequest"
+                "$ref": "#/components/schemas/StudentFileUploadRequest"
               }
             }
           },
           "required": true
         },
         "responses": {
-          "200": {
-            "description": "OK"
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/files/{kind}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Open a student's photo or ID document",
+        "operationId": "GetStudentFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "photo",
+                "document1",
+                "document2"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "A link to the file that lasts five minutes"
           }
         }
       }
@@ -3069,77 +3175,4126 @@
       }
     },
     "/api/v1/integrations/biometrics": {
-      "get": { "tags": ["Forge.Api"], "operationId": "GetBiometricState", "responses": { "200": { "description": "OK" } } },
-      "put": { "tags": ["Forge.Api"], "operationId": "UpsertBiometricConnector", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "GetBiometricState",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "UpsertBiometricConnector",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/devices/sync": {
-      "post": { "tags": ["Forge.Api"], "operationId": "SyncBiometricDevices", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "SyncBiometricDevices",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/devices/{serial}/sync-time": {
-      "post": { "tags": ["Forge.Api"], "operationId": "SyncBiometricDeviceTime", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "SyncBiometricDeviceTime",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/devices/{serial}/pull-logs": {
-      "post": { "tags": ["Forge.Api"], "operationId": "PullBiometricDeviceLogs", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "PullBiometricDeviceLogs",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/devices/{serial}/revoke": {
-      "post": { "tags": ["Forge.Api"], "operationId": "RevokeBiometricDevice", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "RevokeBiometricDevice",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/devices/{serial}/reinstate": {
-      "post": { "tags": ["Forge.Api"], "operationId": "ReinstateBiometricDevice", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ReinstateBiometricDevice",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/reconcile-all": {
-      "post": { "tags": ["Forge.Api"], "operationId": "ReconcileAllBiometricMappings", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ReconcileAllBiometricMappings",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/commands": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListBiometricCommands", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListBiometricCommands",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/mappings": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListBiometricMappings", "responses": { "200": { "description": "OK" } } },
-      "post": { "tags": ["Forge.Api"], "operationId": "CreateBiometricMapping", "responses": { "201": { "description": "Created" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListBiometricMappings",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "CreateBiometricMapping",
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/mappings/{id}": {
-      "delete": { "tags": ["Forge.Api"], "operationId": "DeleteBiometricMapping", "responses": { "200": { "description": "OK" } } }
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "DeleteBiometricMapping",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/mappings/{id}/resync": {
-      "post": { "tags": ["Forge.Api"], "operationId": "ResyncBiometricMapping", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ResyncBiometricMapping",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/device-users": {
-      "post": { "tags": ["Forge.Api"], "operationId": "LookupBiometricDeviceUsers", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "LookupBiometricDeviceUsers",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/punches": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListBiometricPunches", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListBiometricPunches",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/punches/ingest": {
-      "post": { "tags": ["Forge.Api"], "operationId": "IngestBiometricPunches", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "IngestBiometricPunches",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/biometrics/punches/{id}/resolve": {
-      "post": { "tags": ["Forge.Api"], "operationId": "ResolveBiometricPunch", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ResolveBiometricPunch",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/providers": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListProviders", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListProviders",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/providers/{category}": {
-      "put": { "tags": ["Forge.Api"], "operationId": "UpsertProvider", "responses": { "200": { "description": "OK" } } }
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "UpsertProvider",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        },
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpsertProviderRequest"
+              }
+            }
+          },
+          "required": true
+        }
+      }
     },
     "/api/v1/members/{id}/messaging-consent": {
-      "get": { "tags": ["Forge.Api"], "operationId": "GetMemberMessagingConsent", "responses": { "200": { "description": "OK" } } },
-      "put": { "tags": ["Forge.Api"], "operationId": "UpdateMemberMessagingConsent", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "GetMemberMessagingConsent",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "UpdateMemberMessagingConsent",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/reminders": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListReminders", "responses": { "200": { "description": "OK" } } },
-      "post": { "tags": ["Forge.Api"], "operationId": "EnqueueReminder", "responses": { "201": { "description": "Created" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListReminders",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "EnqueueReminder",
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
     },
     "/api/v1/integrations/reminders/dispatch": {
-      "post": { "tags": ["Forge.Api"], "operationId": "DispatchDueReminders", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "DispatchDueReminders",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/webhooks/payments/{branchId}": {
-      "post": { "tags": ["Forge.Api"], "operationId": "ReceivePaymentWebhook", "responses": { "200": { "description": "OK" } } }
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ReceivePaymentWebhook",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/payments/webhooks": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ListPaymentWebhooks", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ListPaymentWebhooks",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     },
     "/api/v1/integrations/accounting/export": {
-      "get": { "tags": ["Forge.Api"], "operationId": "ExportAccountingJournal", "responses": { "200": { "description": "OK" } } }
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "operationId": "ExportAccountingJournal",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/branding": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Academy brand (public)",
+        "operationId": "GetBranding",
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandDto"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Update academy brand (owner only, If-Match)",
+        "operationId": "UpdateBranding",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateBrandRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrandDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/sections": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Choose which sections a staff account can open (owner only, If-Match)",
+        "operationId": "UpdateUserSections",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateUserSectionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/dance-styles": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Dance styles in the active branch",
+        "operationId": "ListDanceStyles",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a dance style",
+        "operationId": "CreateDanceStyle",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DanceStyleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/dance-styles/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Edit a dance style (If-Match)",
+        "operationId": "UpdateDanceStyle",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DanceStyleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/dance-levels": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Levels in the active branch",
+        "operationId": "ListDanceLevels",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a level",
+        "operationId": "CreateDanceLevel",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DanceLevelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/dance-levels/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Edit a level (If-Match)",
+        "operationId": "UpdateDanceLevel",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DanceLevelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/batches": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Recurring weekly batches",
+        "operationId": "ListBatches",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Create a batch and schedule four weeks of sessions",
+        "operationId": "CreateBatch",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Batch with its students",
+        "operationId": "GetBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Edit a batch (If-Match); upcoming unbooked sessions are rescheduled",
+        "operationId": "UpdateBatch",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/BatchRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{id}/sessions": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Create class sessions for the next N weeks",
+        "operationId": "GenerateBatchSessions",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateBatchSessionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{id}/students": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a student to a batch",
+        "operationId": "AddBatchStudent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddBatchStudentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/batches/{id}/students/{memberId}/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Remove a student from a batch",
+        "operationId": "RemoveBatchStudent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/guardians": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Guardians of a student",
+        "operationId": "ListMemberGuardians",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add or link a guardian",
+        "operationId": "AddMemberGuardian",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/guardians/{guardianId}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Edit a guardian and their link (If-Match)",
+        "operationId": "UpdateMemberGuardian",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "guardianId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuardianRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Unlink a guardian",
+        "operationId": "RemoveMemberGuardian",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "guardianId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "No Content"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/date-of-birth": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Set a student's date of birth",
+        "operationId": "SetMemberDateOfBirth",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DateOfBirthRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/policy": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Branch door-access rules",
+        "operationId": "GetAccessPolicy",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Update door-access rules (If-Match: version)",
+        "operationId": "UpdateAccessPolicy",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessPolicyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/summary": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Allowed and blocked student counts for this branch",
+        "operationId": "GetAccessSummary",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/branches": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Door-access status across all branches (super admin)",
+        "operationId": "ListAccessBranches",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/members": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Students with their current door-access decision",
+        "operationId": "ListAccessMembers",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "all",
+                "allowed",
+                "blocked"
+              ]
+            }
+          },
+          {
+            "name": "code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/members/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "One student's access decision, windows, overrides and devices",
+        "operationId": "GetAccessMember",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/members/{id}/check": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Re-check a student now and update their devices",
+        "operationId": "CheckAccessMember",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/members/{id}/windows": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Replace a student's own allowed days and times",
+        "operationId": "PutAccessWindows",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessWindowsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/members/{id}/overrides": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Allow or block a student manually, optionally until a time",
+        "operationId": "CreateAccessOverride",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AccessOverrideRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/access/overrides": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Active manual overrides in this branch",
+        "operationId": "ListAccessOverrides",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/access/overrides/{id}/revoke": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "End a manual override early",
+        "operationId": "RevokeAccessOverride",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RevokeAccessOverrideRequest"
+              }
+            }
+          },
+          "required": false
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/webhooks/access-scheduler": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Cron Trigger entry point (Bearer token derived from FORGE_APP_SECRET)",
+        "operationId": "RunAccessScheduler",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/content": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Student app design, banners and events (management)",
+        "operationId": "GetStudentAppContent",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/settings": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Save the home screen, cards, side menu, look, motion and links (management, If-Match; 0 when never saved)",
+        "operationId": "UpdateStudentAppSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppSettings"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/banners": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a banner (management)",
+        "operationId": "CreateStudentAppBanner",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppBannerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/banners/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change a banner (management, If-Match)",
+        "operationId": "UpdateStudentAppBanner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppBannerRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a banner (management)",
+        "operationId": "DeleteStudentAppBanner",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/events": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add an event (management)",
+        "operationId": "CreateStudentAppEvent",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppEventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/events/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change or cancel an event (management, If-Match)",
+        "operationId": "UpdateStudentAppEvent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppEventRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete an event and its replies (management)",
+        "operationId": "DeleteStudentAppEvent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/events/{id}/replies": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Who is coming (staff)",
+        "operationId": "ListStudentAppEventReplies",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/events/{id}/reply": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Say whether the signed-in student is coming",
+        "operationId": "ReplyToStudentAppEvent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppReplyRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/media": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Get a short-lived link to upload a picture or animation (management)",
+        "operationId": "CreateStudentAppUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/media/{branchId}/{file}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Redirect to a short-lived download link, or return it with link=1",
+        "operationId": "OpenStudentAppMedia",
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "302": {
+            "description": "Found"
+          }
+        }
+      }
+    },
+    "/api/v1/app/sync": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Everything the student app shows, only the parts that changed (students)",
+        "operationId": "SyncStudentApp",
+        "parameters": [
+          {
+            "name": "have",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            },
+            "description": "Hashes the app holds: brand.<version>,content.<md5>,me.<md5>"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StudentAppSyncDto"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/app/items": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Shout outs, plans, videos and notifications (management)",
+        "operationId": "ListStudentAppItems",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a shout out, plan, video or notification (management)",
+        "operationId": "CreateStudentAppItem",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/items/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change one (management, If-Match)",
+        "operationId": "UpdateStudentAppItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppItemRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete one (management)",
+        "operationId": "DeleteStudentAppItem",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/slots": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Bookable slots (management)",
+        "operationId": "ListStudentAppSlots",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Open a weekly slot for booking (management)",
+        "operationId": "CreateStudentAppSlot",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppSlotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/slots/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change or pause a slot (management, If-Match)",
+        "operationId": "UpdateStudentAppSlot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppSlotRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a slot nobody has booked (management)",
+        "operationId": "DeleteStudentAppSlot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/slots/{id}/taken": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Places taken at each upcoming time (students)",
+        "operationId": "GetStudentAppSlotTaken",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/slots/{id}/bookings": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Book one time for the signed-in student",
+        "operationId": "BookStudentAppSlot",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppBookingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/bookings": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Upcoming slot bookings (management)",
+        "operationId": "ListStudentAppBookings",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/bookings/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Cancel a booking (the student in time, or management)",
+        "operationId": "CancelStudentAppBooking",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/leave": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Leave requests, unanswered first (management)",
+        "operationId": "ListStudentAppLeave",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Ask for leave (students)",
+        "operationId": "RequestStudentAppLeave",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppLeaveRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/app/leave/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Approve or decline leave (management, If-Match)",
+        "operationId": "AnswerStudentAppLeave",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppLeaveAnswer"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/leave/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Take back a leave request (students)",
+        "operationId": "CancelStudentAppLeave",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/roles": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Custom staff roles (owner only)",
+        "operationId": "ListStaffRoles",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Create a custom staff role (owner only)",
+        "operationId": "CreateStaffRole",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/roles/{id}": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change a custom staff role (owner only, If-Match)",
+        "operationId": "UpdateStaffRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StaffRoleRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a custom staff role nobody has (owner only, If-Match)",
+        "operationId": "DeleteStaffRole",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/users/{id}/roles": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Choose a person's custom role in each branch (owner only, If-Match)",
+        "operationId": "AssignStaffRoles",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AssignStaffRolesRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/payments/collectors": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Staff who can be recorded as having taken a payment",
+        "operationId": "ListPaymentCollectors",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/payment-links": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Razorpay payment links, newest first",
+        "operationId": "ListPaymentLinks",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "invoiceId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/invoices/{id}/payment-link": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Make (or return the open) payment link for what is left on an invoice",
+        "operationId": "CreatePaymentLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePaymentLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/payment-links/{id}/check": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Ask Razorpay whether a link was paid, and record it if so",
+        "operationId": "CheckPaymentLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/payment-links/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Cancel an open payment link",
+        "operationId": "CancelPaymentLink",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/autopay": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Autopay approvals, newest first",
+        "operationId": "ListAutopay",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "live",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Set up autopay for a student; the student approves it at the returned address",
+        "operationId": "StartAutopay",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StartAutopayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/autopay/{id}/check": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Ask Razorpay for the current state of an autopay approval",
+        "operationId": "CheckAutopay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/autopay/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Turn autopay off",
+        "operationId": "CancelAutopay",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/pay": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Payment page for one of the student's own invoices (students)",
+        "operationId": "PayInvoiceInApp",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentPayRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/autopay": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Set up or continue approving autopay (students)",
+        "operationId": "StartAutopayInApp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/autopay/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Turn autopay off (students)",
+        "operationId": "CancelAutopayInApp",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Payments, refunds, autopay problems and nightly summaries, newest first",
+        "operationId": "ListNotifications",
+        "parameters": [
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "kind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "One notification; a nightly summary comes with all its figures",
+        "operationId": "GetNotification",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/read": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Mark everything up to now as seen",
+        "operationId": "MarkNotificationsRead",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/notifications/settings": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "What is sent for this branch, and when",
+        "operationId": "GetNotificationSettings",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change what is sent (super admin)",
+        "operationId": "UpdateNotificationSettings",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NotificationSettingsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/push/key": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "The server's public key for browser alerts",
+        "operationId": "GetPushKey",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/push/subscriptions": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Turn alerts on for this browser",
+        "operationId": "SubscribePush",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushSubscriptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/push/subscriptions/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Turn alerts off for this browser",
+        "operationId": "UnsubscribePush",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PushEndpointRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/insights/analytics": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Money, renewals, attendance and enquiries over 30d, 90d or 12m",
+        "operationId": "GetAnalytics",
+        "parameters": [
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Group chats the caller may open",
+        "operationId": "ListChatGroups",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Make a group chat that is not tied to a batch",
+        "operationId": "createChatGroup",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatGroupRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/ticket": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A short-lived pass to open a group chat (staff)",
+        "operationId": "OpenChatGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/files": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Upload link for a photo, video or PDF (staff)",
+        "operationId": "UploadChatFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatFileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/students": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Students in a batch group chat",
+        "operationId": "ListChatStudents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a student to a batch group chat",
+        "operationId": "AddChatStudent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatStudentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/students/{memberId}/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Remove a student from a batch group chat",
+        "operationId": "RemoveChatStudent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/messages/{seq}/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a chat message",
+        "operationId": "RemoveChatMessage",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "seq",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/files/{branchId}/{groupId}/{file}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Open a file sent in a group chat (people in the group)",
+        "operationId": "OpenChatFile",
+        "parameters": [
+          {
+            "name": "branchId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "groupId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "file",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "link",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "302": {
+            "description": "Redirect to the file"
+          }
+        }
+      }
+    },
+    "/api/v1/app/chat/{id}/ticket": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A short-lived pass to open a group chat (students)",
+        "operationId": "OpenStudentChatGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/chat/{id}/files": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Upload link for a photo, video or PDF, if the group allows it (students)",
+        "operationId": "UploadStudentChatFile",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ChatFileRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/members/{id}/app-login": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Create the student app login",
+        "operationId": "CreateStudentAppLogin",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/chat/groups/{id}/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a group chat that staff made",
+        "operationId": "deleteChatGroup",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "List courses (management)",
+        "operationId": "ListCourses",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Create a course (management)",
+        "operationId": "CreateCourse",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/order": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Save the order of the courses (management)",
+        "operationId": "OrderCourses",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "One course with its lessons (management)",
+        "operationId": "GetCourse",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change, publish or hide a course (management, If-Match)",
+        "operationId": "UpdateCourse",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a course nobody has (management)",
+        "operationId": "DeleteCourse",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{id}/lessons": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Add a lesson (management)",
+        "operationId": "CreateCourseLesson",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseLessonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{id}/order": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Save the order of the lessons (management)",
+        "operationId": "OrderCourseLessons",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseOrderRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/lessons/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change a lesson or its video (management, If-Match)",
+        "operationId": "UpdateCourseLesson",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseLessonRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete a lesson and its video (management)",
+        "operationId": "DeleteCourseLesson",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/videos": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Start uploading a lesson video; returns its encryption key (management)",
+        "operationId": "StartCourseVideo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseVideoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/videos/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Watch an uploaded video (management)",
+        "operationId": "WatchCourseVideo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Only the next links, from this piece on"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Stop an upload or delete an unused video (management)",
+        "operationId": "DeleteCourseVideo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/videos/{id}/links": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Links to send the next encrypted pieces (management)",
+        "operationId": "CreateCourseVideoLinks",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseVideoLinksRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/videos/{id}/finish": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Check that every piece arrived (management)",
+        "operationId": "FinishCourseVideo",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseVideoFinishRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/coupons": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "List coupons (management)",
+        "operationId": "ListCourseCoupons",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Create a coupon (management)",
+        "operationId": "CreateCourseCoupon",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseCouponRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/coupons/{id}": {
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change or turn off a coupon (management, If-Match)",
+        "operationId": "UpdateCourseCoupon",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseCouponRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Delete an unused coupon (management)",
+        "operationId": "DeleteCourseCoupon",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{id}/students": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Who has a course (management)",
+        "operationId": "ListCourseStudents",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Give a course to a student, free or with an invoice (management)",
+        "operationId": "GiveCourse",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GiveCourseRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/{id}/students/{memberId}/remove": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Close a course for a student (management)",
+        "operationId": "RemoveCourseStudent",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "memberId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/lessons/{id}/video": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Watch or save a lesson: its key and short-lived links (students)",
+        "operationId": "WatchCourseLesson",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "schema": {
+              "type": "integer"
+            },
+            "description": "Only the next links, from this piece on"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/lessons/done": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Save lessons watched to the end (students)",
+        "operationId": "SaveCourseProgress",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseProgressRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/courses/{id}/price": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "The price with a coupon (students)",
+        "operationId": "QuoteCourse",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseCouponCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/courses/{id}/buy": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Open a payment page for a course (students)",
+        "operationId": "BuyCourse",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CourseCouponCodeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/courses/{id}/check": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Ask the payment provider whether a course was paid (students)",
+        "operationId": "CheckCourse",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/courses/media": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Get a short-lived link to upload a course picture (management)",
+        "operationId": "CreateCoursePictureUpload",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StudentAppUploadRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Live classes, upcoming or past (staff see the ones they host)",
+        "operationId": "ListMeetings",
+        "parameters": [
+          {
+            "name": "view",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "cursor",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Schedule a live class and invite students (desk roles, Idempotency-Key)",
+        "operationId": "CreateMeeting",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Created"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/video": {
+      "put": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "How the branch's live classes use video and data (desk roles, If-Match)",
+        "operationId": "UpdateLiveVideo",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LiveVideoRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/people": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Staff who can host a live class (desk roles)",
+        "operationId": "ListMeetingPeople",
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "One live class with who came and who did not",
+        "operationId": "GetMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Change a live class (desk roles, If-Match)",
+        "operationId": "UpdateMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/cancel": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Cancel a live class, or it and the later ones of its series (desk roles)",
+        "operationId": "CancelMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingCancelRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/remind": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Remind the invited students now (desk roles)",
+        "operationId": "RemindMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/invites": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "Invite more students, also during the class (desk roles)",
+        "operationId": "InviteToMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/MeetingInviteRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/ticket": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A short-lived ticket for the live room, as a host",
+        "operationId": "OpenMeetingAsHost",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/meetings/{id}/end": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "End a live class for everyone",
+        "operationId": "EndMeeting",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/live/{id}": {
+      "get": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A live class opened from a link (student app)",
+        "operationId": "GetLiveClass",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/app/live/{id}/ticket": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A short-lived ticket for the live room; uninvited students wait to be admitted (student app)",
+        "operationId": "OpenLiveClass",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/guest/live/{id}": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "What a class's share link leads to (no login)",
+        "operationId": "GetGuestLiveClass",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestLinkRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/guest/live/{id}/ticket": {
+      "post": {
+        "tags": [
+          "Forge.Api"
+        ],
+        "summary": "A ticket for a guest; they wait to be admitted unless the host opened the room to the link",
+        "operationId": "OpenGuestLiveClass",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GuestTicketRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -3167,29 +7322,6 @@
         "type": "object",
         "properties": {
           "reason": {
-            "type": "string"
-          },
-          "currentPassword": {
-            "type": "string"
-          },
-          "totpCode": {
-            "type": "string"
-          }
-        },
-        "additionalProperties": false
-      },
-      "DeleteMemberRequest": {
-        "required": [
-          "reason",
-          "confirmationText",
-          "currentPassword"
-        ],
-        "type": "object",
-        "properties": {
-          "reason": {
-            "type": "string"
-          },
-          "confirmationText": {
             "type": "string"
           },
           "currentPassword": {
@@ -3328,6 +7460,10 @@
               "null",
               "string"
             ]
+          },
+          "createLogin": {
+            "type": "boolean",
+            "description": "Create the student app login: email as username, mobile number as first password. On unless false."
           }
         },
         "additionalProperties": false
@@ -3854,6 +7990,107 @@
               "null",
               "string"
             ]
+          },
+          "createLogin": {
+            "type": "boolean",
+            "description": "Create the student app login: email as username, mobile number as first password. On unless false."
+          },
+          "chatGroupIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch group chats to add the student to."
+          },
+          "gender": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "enum": [
+              "female",
+              "male",
+              "other",
+              null
+            ]
+          },
+          "maritalStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "enum": [
+              "married",
+              "unmarried",
+              "unspecified",
+              null
+            ]
+          },
+          "dateOfBirth": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "emergencyContact": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "emergencyRelation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "photoRef": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Key from POST /member-files."
+          },
+          "document1Ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "document2Ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiresOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date",
+            "description": "Membership valid till. Fees are still charged per plan period."
+          },
+          "discountMinor": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Taken off the fee, in the smallest currency unit."
+          },
+          "discountTimes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "How many fee invoices get the discount. Empty means every one."
           }
         },
         "additionalProperties": false
@@ -3862,11 +8099,8 @@
         "required": [
           "memberId",
           "amountMinor",
-          "currency",
           "method",
-          "receivedAt",
-          "externalReference",
-          "allocations"
+          "receivedByUserId"
         ],
         "type": "object",
         "properties": {
@@ -3907,6 +8141,16 @@
             "items": {
               "$ref": "#/components/schemas/PaymentAllocationInput"
             }
+          },
+          "receivedByUserId": {
+            "type": "string",
+            "description": "Who took the money. One of GET /payments/collectors."
+          },
+          "note": {
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "additionalProperties": false
@@ -4166,6 +8410,31 @@
               "null",
               "string"
             ]
+          },
+          "createLogin": {
+            "type": "boolean",
+            "description": "Create the student app login: email as username, mobile number as first password. On unless false."
+          },
+          "chatGroupIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Batch group chats to add the student to."
+          },
+          "batchId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Batch the student joins in the same step."
+          },
+          "admissionFeeMinor": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "One-time admission fee added to the first invoice."
           }
         },
         "additionalProperties": false
@@ -4308,6 +8577,14 @@
           },
           "password": {
             "type": "string"
+          },
+          "client": {
+            "type": "string",
+            "enum": [
+              "web",
+              "app"
+            ],
+            "description": "app: long-lived sign-in for the student app, students only"
           }
         },
         "additionalProperties": false
@@ -4601,6 +8878,96 @@
               "null",
               "string"
             ]
+          },
+          "gender": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "enum": [
+              "female",
+              "male",
+              "other",
+              null
+            ]
+          },
+          "maritalStatus": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "enum": [
+              "married",
+              "unmarried",
+              "unspecified",
+              null
+            ]
+          },
+          "dateOfBirth": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date"
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "emergencyContact": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "emergencyRelation": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "photoRef": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "Key from POST /member-files."
+          },
+          "document1Ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "document2Ref": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "expiresOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date",
+            "description": "Membership valid till. Fees are still charged per plan period."
+          },
+          "discountMinor": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "Taken off the fee, in the smallest currency unit."
+          },
+          "discountTimes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "description": "How many fee invoices get the discount. Empty means every one."
           }
         },
         "additionalProperties": false
@@ -4688,6 +9055,13 @@
               "null",
               "string"
             ]
+          },
+          "memberId": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "The student a Student login belongs to. Left as it is when missing or null."
           }
         },
         "additionalProperties": false
@@ -4875,6 +9249,20 @@
               "null",
               "string"
             ]
+          },
+          "branchTimeZone": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "IANA time zone of the active branch."
+          },
+          "branchCurrency": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "description": "ISO 4217 currency of the active branch."
           }
         },
         "additionalProperties": false
@@ -4898,10 +9286,31 @@
             "type": "string"
           },
           "permissions": {
-            "type": "array",
+            "type": [
+              "array",
+              "null"
+            ],
             "items": {
               "type": "string"
-            }
+            },
+            "description": "What a custom role allows; null for the built-in roles, whose access is fixed."
+          },
+          "sectionAccess": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Sections a non-owner may open; null means the role's defaults."
+          },
+          "roleName": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Name of the custom role, or null."
           }
         },
         "additionalProperties": false
@@ -5112,6 +9521,2112 @@
           }
         },
         "additionalProperties": false
+      },
+      "BrandDto": {
+        "required": [
+          "name",
+          "shortName",
+          "tagline",
+          "logoDataUrl",
+          "palette",
+          "version",
+          "updatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "shortName": {
+            "type": "string"
+          },
+          "tagline": {
+            "type": "string"
+          },
+          "logoDataUrl": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Small browser-compressed PNG/JPEG/WebP data URL"
+          },
+          "palette": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to three hex seed colours taken from the logo"
+          },
+          "version": {
+            "type": "integer"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateBrandRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          },
+          "shortName": {
+            "type": "string",
+            "maxLength": 24
+          },
+          "tagline": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "logoDataUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "palette": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 3
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpdateUserSectionsRequest": {
+        "required": [
+          "sections"
+        ],
+        "type": "object",
+        "properties": {
+          "sections": {
+            "type": [
+              "array",
+              "null"
+            ],
+            "items": {
+              "type": "string"
+            },
+            "description": "Section keys the account may open, or null for the role defaults"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DanceStyleRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "color": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DanceLevelRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "integer"
+          },
+          "active": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "BatchRequest": {
+        "type": "object",
+        "properties": {
+          "planId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Fee plan that students of this batch are billed on."
+          },
+          "name": {
+            "type": "string"
+          },
+          "styleId": {
+            "type": "string"
+          },
+          "levelId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "instructorId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "ageGroup": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7
+            },
+            "description": "ISO weekdays, 1 = Monday"
+          },
+          "startTime": {
+            "type": "string",
+            "description": "HH:MM, branch local time"
+          },
+          "durationMinutes": {
+            "type": "integer"
+          },
+          "room": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "capacity": {
+            "type": "integer"
+          },
+          "startsOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "endsOn": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused",
+              "archived"
+            ]
+          },
+          "instructorIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "maxItems": 10,
+            "description": "Everyone who teaches the batch. The first takes the scheduled classes. Replaces instructorId."
+          }
+        },
+        "additionalProperties": false
+      },
+      "GenerateBatchSessionsRequest": {
+        "type": "object",
+        "properties": {
+          "weeks": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 12
+          }
+        },
+        "additionalProperties": false
+      },
+      "AddBatchStudentRequest": {
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "joinedOn": {
+            "type": "string",
+            "format": "date"
+          },
+          "joinChat": {
+            "type": "boolean",
+            "description": "Add the student to the batch's group chat. On unless false."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "memberId"
+        ]
+      },
+      "GuardianRequest": {
+        "type": "object",
+        "properties": {
+          "guardianId": {
+            "type": "string"
+          },
+          "fullName": {
+            "type": "string"
+          },
+          "relationship": {
+            "type": "string",
+            "enum": [
+              "mother",
+              "father",
+              "parent",
+              "grandparent",
+              "sibling",
+              "guardian",
+              "other"
+            ]
+          },
+          "phone": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "email": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "isPrimary": {
+            "type": "boolean"
+          },
+          "receivesBilling": {
+            "type": "boolean"
+          },
+          "receivesReminders": {
+            "type": "boolean"
+          },
+          "mediaConsent": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "DateOfBirthRequest": {
+        "type": "object",
+        "properties": {
+          "dateOfBirth": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          }
+        },
+        "additionalProperties": false
+      },
+      "AccessPolicyRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "enabled": {
+            "type": "boolean"
+          },
+          "feeBlockEnabled": {
+            "type": "boolean"
+          },
+          "feeOverdueDays": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 90
+          },
+          "timeWindowsEnabled": {
+            "type": "boolean"
+          },
+          "earlyEntryMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120
+          },
+          "lateExitMinutes": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 120
+          },
+          "deviceMode": {
+            "type": "string",
+            "enum": [
+              "validity",
+              "delete",
+              "punch_only"
+            ]
+          }
+        }
+      },
+      "AccessWindow": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "weekdays",
+          "startTime",
+          "endTime"
+        ],
+        "properties": {
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 7
+            },
+            "minItems": 1
+          },
+          "startTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$"
+          },
+          "endTime": {
+            "type": "string",
+            "pattern": "^\\d{2}:\\d{2}$"
+          },
+          "label": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "AccessWindowsRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "windows"
+        ],
+        "properties": {
+          "windows": {
+            "type": "array",
+            "maxItems": 14,
+            "items": {
+              "$ref": "#/components/schemas/AccessWindow"
+            }
+          }
+        }
+      },
+      "AccessOverrideRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "kind",
+          "reason"
+        ],
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "block"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "startsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "RevokeAccessOverrideRequest": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 300
+          }
+        }
+      },
+      "OverviewAlertsDto": {
+        "type": "object",
+        "required": [
+          "activeMembers",
+          "alerts"
+        ],
+        "properties": {
+          "activeMembers": {
+            "type": "integer"
+          },
+          "alerts": {
+            "type": "object",
+            "required": [
+              "billing",
+              "maintenance",
+              "leads"
+            ],
+            "properties": {
+              "billing": {
+                "type": "boolean"
+              },
+              "maintenance": {
+                "type": "boolean"
+              },
+              "leads": {
+                "type": "boolean"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      },
+      "BootstrapResponseDto": {
+        "type": "object",
+        "description": "Session, brand, branch list, preferences and header badges for one page load. Each part matches GET /session, /branding, /branches, /me/preferences and /overview/alerts.",
+        "required": [
+          "session",
+          "brandingVersion",
+          "branding",
+          "branches",
+          "preferences",
+          "overviewAlerts",
+          "unreadNotifications"
+        ],
+        "properties": {
+          "session": {
+            "$ref": "#/components/schemas/SessionResponseDto"
+          },
+          "brandingVersion": {
+            "type": "integer"
+          },
+          "branding": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BrandDto"
+              }
+            ],
+            "description": "Null when brandVersion matches the current brand."
+          },
+          "branches": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "description": "Same body as GET /branches; null when signed out."
+          },
+          "preferences": {
+            "type": [
+              "null",
+              "object"
+            ],
+            "description": "Same body as GET /me/preferences; null when signed out."
+          },
+          "overviewAlerts": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/OverviewAlertsDto"
+              }
+            ],
+            "description": "Front desk roles only."
+          },
+          "unreadNotifications": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "Notifications since the bell was last opened; null for people without that page."
+          }
+        },
+        "additionalProperties": false
+      },
+      "StudentAppSettings": {
+        "required": [
+          "sections",
+          "cards",
+          "menu",
+          "look",
+          "motion",
+          "links",
+          "extras"
+        ],
+        "type": "object",
+        "properties": {
+          "sections": {
+            "type": "array",
+            "items": {
+              "required": [
+                "type",
+                "visible"
+              ],
+              "type": "object",
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "banners",
+                    "shortcuts",
+                    "cards",
+                    "bookings",
+                    "shoutouts",
+                    "today",
+                    "plan",
+                    "next_classes",
+                    "events",
+                    "videos",
+                    "announcements",
+                    "attendance",
+                    "batches",
+                    "fees",
+                    "links"
+                  ]
+                },
+                "visible": {
+                  "type": "boolean"
+                },
+                "title": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "motion": {
+            "required": [
+              "entrance",
+              "speed",
+              "bannerSeconds"
+            ],
+            "type": "object",
+            "properties": {
+              "entrance": {
+                "type": "string",
+                "enum": [
+                  "none",
+                  "fade",
+                  "rise",
+                  "slide",
+                  "pop"
+                ]
+              },
+              "speed": {
+                "type": "string",
+                "enum": [
+                  "slow",
+                  "normal",
+                  "fast"
+                ]
+              },
+              "opening": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              },
+              "bannerSeconds": {
+                "type": "integer",
+                "format": "int32"
+              },
+              "celebrate": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            }
+          },
+          "links": {
+            "type": "array",
+            "items": {
+              "required": [
+                "label",
+                "icon",
+                "url"
+              ],
+              "type": "object",
+              "properties": {
+                "label": {
+                  "type": "string"
+                },
+                "icon": {
+                  "type": "string",
+                  "enum": [
+                    "link",
+                    "whatsapp",
+                    "phone",
+                    "instagram",
+                    "youtube",
+                    "map",
+                    "mail"
+                  ]
+                },
+                "url": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "cards": {
+            "type": "array",
+            "items": {
+              "required": [
+                "key",
+                "visible",
+                "label"
+              ],
+              "type": "object",
+              "properties": {
+                "key": {
+                  "type": "string",
+                  "enum": [
+                    "plans",
+                    "expiry",
+                    "balance",
+                    "attendance",
+                    "next_class",
+                    "events"
+                  ]
+                },
+                "visible": {
+                  "type": "boolean"
+                },
+                "label": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "menu": {
+            "type": "array",
+            "items": {
+              "required": [
+                "target",
+                "label",
+                "icon",
+                "visible"
+              ],
+              "type": "object",
+              "properties": {
+                "target": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "icon": {
+                  "type": "string",
+                  "enum": [
+                    "home",
+                    "megaphone",
+                    "calendar",
+                    "trophy",
+                    "wallet",
+                    "attendance",
+                    "user",
+                    "link",
+                    "whatsapp",
+                    "phone",
+                    "instagram",
+                    "youtube",
+                    "map",
+                    "mail",
+                    "video",
+                    "music",
+                    "book",
+                    "image",
+                    "gift",
+                    "star",
+                    "award",
+                    "dumbbell",
+                    "food",
+                    "clock",
+                    "users",
+                    "chat",
+                    "leave",
+                    "bell"
+                  ]
+                },
+                "visible": {
+                  "type": "boolean"
+                }
+              }
+            }
+          },
+          "look": {
+            "required": [
+              "theme",
+              "cards",
+              "font",
+              "size"
+            ],
+            "type": "object",
+            "properties": {
+              "theme": {
+                "type": "string",
+                "enum": [
+                  "system",
+                  "light",
+                  "dark"
+                ]
+              },
+              "cards": {
+                "type": "string",
+                "enum": [
+                  "colourful",
+                  "soft",
+                  "academy"
+                ]
+              },
+              "font": {
+                "type": "string",
+                "enum": [
+                  "clean",
+                  "stage",
+                  "friendly"
+                ]
+              },
+              "size": {
+                "type": "string",
+                "enum": [
+                  "small",
+                  "normal",
+                  "large"
+                ]
+              }
+            }
+          },
+          "extras": {
+            "required": [
+              "pay",
+              "chat",
+              "leave"
+            ],
+            "type": "object",
+            "properties": {
+              "pay": {
+                "type": "object",
+                "properties": {
+                  "upiId": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "payee": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  },
+                  "note": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  }
+                }
+              },
+              "chat": {
+                "required": [
+                  "students",
+                  "academyGroup"
+                ],
+                "type": "object",
+                "properties": {
+                  "students": {
+                    "required": [
+                      "text",
+                      "links",
+                      "pictures",
+                      "videos",
+                      "files"
+                    ],
+                    "type": "object",
+                    "properties": {
+                      "text": {
+                        "type": "boolean"
+                      },
+                      "links": {
+                        "type": "boolean"
+                      },
+                      "pictures": {
+                        "type": "boolean"
+                      },
+                      "videos": {
+                        "type": "boolean"
+                      },
+                      "files": {
+                        "type": "boolean"
+                      }
+                    }
+                  },
+                  "academyGroup": {
+                    "type": "boolean"
+                  },
+                  "groups": {
+                    "type": "object",
+                    "description": "Photo and video rules for single groups, by batch id or 'academy'",
+                    "additionalProperties": {
+                      "type": "object",
+                      "required": [
+                        "pictures",
+                        "videos"
+                      ],
+                      "properties": {
+                        "pictures": {
+                          "type": "boolean"
+                        },
+                        "videos": {
+                          "type": "boolean"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "leave": {
+                "type": "object",
+                "properties": {
+                  "note": {
+                    "type": [
+                      "null",
+                      "string"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "StudentAppBannerRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "imageRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "background": {
+            "type": "string"
+          },
+          "animationRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "buttonLabel": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "buttonTarget": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "all",
+              "batch",
+              "style"
+            ]
+          },
+          "audienceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "sortOrder": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published"
+            ]
+          },
+          "pictureOnly": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StudentAppEventRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "venue": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "imageRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "background": {
+            "type": "string"
+          },
+          "animationRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "audience": {
+            "type": "string",
+            "enum": [
+              "all",
+              "batch",
+              "style"
+            ]
+          },
+          "audienceId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "repliesOpen": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published",
+              "cancelled"
+            ]
+          }
+        }
+      },
+      "StudentAppReplyRequest": {
+        "required": [
+          "going"
+        ],
+        "type": "object",
+        "properties": {
+          "going": {
+            "type": "boolean"
+          }
+        }
+      },
+      "StudentAppUploadRequest": {
+        "required": [
+          "contentType",
+          "size"
+        ],
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/webp",
+              "image/jpeg",
+              "image/png",
+              "video/mp4",
+              "video/webm",
+              "application/zip",
+              "application/json"
+            ]
+          },
+          "size": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StudentAppSyncDto": {
+        "required": [
+          "serverTime"
+        ],
+        "type": "object",
+        "properties": {
+          "serverTime": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "brand": {
+            "required": [
+              "hash",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object"
+              }
+            }
+          },
+          "content": {
+            "required": [
+              "hash",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object"
+              }
+            }
+          },
+          "me": {
+            "required": [
+              "hash",
+              "data"
+            ],
+            "type": "object",
+            "properties": {
+              "hash": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object",
+                "description": "The student's own data. Also holds payments (last 10), online {pay, autopay} and autopay."
+              }
+            }
+          }
+        }
+      },
+      "StudentAppItemRequest": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "shoutout",
+              "practice",
+              "diet",
+              "video",
+              "notification"
+            ]
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "imageRef": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "background": {
+            "type": "string"
+          },
+          "link": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "data": {
+            "type": "object",
+            "properties": {
+              "ranked": {
+                "type": "boolean"
+              },
+              "people": {
+                "type": "array",
+                "items": {
+                  "required": [
+                    "memberId"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "memberId": {
+                      "type": "string"
+                    },
+                    "note": {
+                      "type": [
+                        "null",
+                        "string"
+                      ]
+                    }
+                  }
+                }
+              },
+              "sections": {
+                "type": "array",
+                "items": {
+                  "required": [
+                    "heading",
+                    "days",
+                    "items"
+                  ],
+                  "type": "object",
+                  "properties": {
+                    "heading": {
+                      "type": "string"
+                    },
+                    "days": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "format": "int32"
+                      }
+                    },
+                    "items": {
+                      "type": "array",
+                      "items": {
+                        "required": [
+                          "name"
+                        ],
+                        "type": "object",
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "detail": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          },
+                          "link": {
+                            "type": [
+                              "null",
+                              "string"
+                            ]
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              "group": {
+                "type": [
+                  "null",
+                  "string"
+                ]
+              }
+            }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published"
+            ]
+          }
+        }
+      },
+      "StudentAppSlotRequest": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "instructor": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "room": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "weekdays": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          "startTime": {
+            "type": "string"
+          },
+          "endTime": {
+            "type": "string"
+          },
+          "slotMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "places": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "daysAhead": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "cancelHours": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxActive": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "closedDays": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "paused"
+            ]
+          }
+        }
+      },
+      "StudentAppBookingRequest": {
+        "required": [
+          "startsAt"
+        ],
+        "type": "object",
+        "properties": {
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "StudentAppLeaveRequest": {
+        "required": [
+          "fromDate",
+          "toDate",
+          "reason"
+        ],
+        "type": "object",
+        "properties": {
+          "fromDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "toDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "reason": {
+            "type": "string"
+          }
+        }
+      },
+      "StudentAppLeaveAnswer": {
+        "required": [
+          "status"
+        ],
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "approved",
+              "declined"
+            ]
+          },
+          "staffNote": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
+      "StaffRoleRequest": {
+        "required": [
+          "name",
+          "baseRole",
+          "permissions"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "baseRole": {
+            "enum": [
+              "manager",
+              "reception",
+              "trainer"
+            ]
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "AssignStaffRolesRequest": {
+        "required": [
+          "assignments"
+        ],
+        "type": "object",
+        "properties": {
+          "assignments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "branchId",
+                "staffRoleId"
+              ],
+              "properties": {
+                "branchId": {
+                  "type": "string"
+                },
+                "staffRoleId": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      },
+      "CreatePaymentLinkRequest": {
+        "required": [],
+        "type": "object",
+        "properties": {
+          "sms": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StartAutopayRequest": {
+        "required": [
+          "memberId"
+        ],
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "sms": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "StudentPayRequest": {
+        "required": [
+          "invoiceId"
+        ],
+        "type": "object",
+        "properties": {
+          "invoiceId": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "NotificationSettingsRequest": {
+        "required": [
+          "staffPayments",
+          "studentPayments",
+          "dailySummary",
+          "dailySummaryTime"
+        ],
+        "type": "object",
+        "properties": {
+          "staffPayments": {
+            "type": "boolean"
+          },
+          "studentPayments": {
+            "type": "boolean"
+          },
+          "dailySummary": {
+            "type": "boolean"
+          },
+          "dailySummaryTime": {
+            "type": "string",
+            "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PushSubscriptionRequest": {
+        "required": [
+          "endpoint",
+          "p256dh",
+          "auth"
+        ],
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          },
+          "p256dh": {
+            "type": "string"
+          },
+          "auth": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "PushEndpointRequest": {
+        "required": [
+          "endpoint"
+        ],
+        "type": "object",
+        "properties": {
+          "endpoint": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": false
+      },
+      "UpsertProviderRequest": {
+        "required": [
+          "provider",
+          "enabled"
+        ],
+        "type": "object",
+        "properties": {
+          "provider": {
+            "type": "string"
+          },
+          "endpointUrl": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "secret": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keyId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "keySecret": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "config": {
+            "type": "object"
+          },
+          "enabled": {
+            "type": "boolean"
+          }
+        },
+        "additionalProperties": false
+      },
+      "ChatStudentRequest": {
+        "required": [
+          "memberId"
+        ],
+        "type": "object",
+        "properties": {
+          "memberId": {
+            "type": "string"
+          }
+        }
+      },
+      "ChatFileRequest": {
+        "required": [
+          "contentType",
+          "size"
+        ],
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string"
+          },
+          "size": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      },
+      "ChatGroupRequest": {
+        "required": [
+          "name"
+        ],
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 60
+          }
+        }
+      },
+      "CourseRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "summary": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          },
+          "imageRef": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "background": {
+            "type": "string"
+          },
+          "priceMinor": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "0 makes the course free"
+          },
+          "accessDays": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "How long a buyer can watch; null for good"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "published"
+            ]
+          }
+        }
+      },
+      "CourseLessonRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "section": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 80
+          },
+          "notes": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 2000
+          },
+          "preview": {
+            "type": "boolean",
+            "description": "Free to watch before buying"
+          },
+          "videoId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CourseOrderRequest": {
+        "type": "object",
+        "required": [
+          "ids"
+        ],
+        "properties": {
+          "ids": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "CourseVideoRequest": {
+        "type": "object",
+        "required": [
+          "hd",
+          "size"
+        ],
+        "properties": {
+          "hd": {
+            "type": "boolean"
+          },
+          "size": {
+            "type": "integer",
+            "description": "Expected size in bytes, at most 2 GB"
+          }
+        }
+      },
+      "CourseVideoLinksRequest": {
+        "type": "object",
+        "required": [
+          "from"
+        ],
+        "properties": {
+          "from": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      },
+      "CourseVideoFinishRequest": {
+        "type": "object",
+        "required": [
+          "mime",
+          "init",
+          "seconds",
+          "pieces"
+        ],
+        "properties": {
+          "mime": {
+            "type": "string"
+          },
+          "init": {
+            "type": "string",
+            "description": "MP4 header, base64"
+          },
+          "seconds": {
+            "type": "integer"
+          },
+          "pieces": {
+            "type": "string",
+            "description": "JSON text: [[start in ms, encrypted bytes], ...]"
+          }
+        }
+      },
+      "CourseCouponRequest": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "courseId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "null: every course"
+          },
+          "percentOff": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "maximum": 100
+          },
+          "amountOffMinor": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "maxUses": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1
+          },
+          "active": {
+            "type": "boolean"
+          }
+        }
+      },
+      "GiveCourseRequest": {
+        "type": "object",
+        "required": [
+          "memberId",
+          "how"
+        ],
+        "properties": {
+          "memberId": {
+            "type": "string"
+          },
+          "how": {
+            "type": "string",
+            "enum": [
+              "free",
+              "invoice"
+            ]
+          },
+          "couponCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CourseCouponCodeRequest": {
+        "type": "object",
+        "properties": {
+          "couponCode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        }
+      },
+      "CourseProgressRequest": {
+        "type": "object",
+        "required": [
+          "lessonIds"
+        ],
+        "properties": {
+          "lessonIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "MeetingRequest": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string"
+          },
+          "details": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "format": {
+            "type": "string",
+            "enum": [
+              "class",
+              "meeting",
+              "broadcast"
+            ]
+          },
+          "access": {
+            "type": "string",
+            "enum": [
+              "everyone",
+              "invited"
+            ]
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "batch:<id>, style:<id> and student:<id>"
+          },
+          "hostId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "staffIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "quality": {
+            "type": "string",
+            "enum": [
+              "saver",
+              "standard",
+              "high"
+            ]
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "endsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "remindMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "repeatWeeks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "notify": {
+            "type": "boolean"
+          }
+        }
+      },
+      "LiveVideoRequest": {
+        "required": [
+          "saver",
+          "codecs",
+          "dtx",
+          "direct",
+          "screenFps",
+          "grid"
+        ],
+        "type": "object",
+        "properties": {
+          "saver": {
+            "type": "boolean"
+          },
+          "codecs": {
+            "type": "boolean"
+          },
+          "dtx": {
+            "type": "boolean"
+          },
+          "direct": {
+            "type": "boolean"
+          },
+          "screenFps": {
+            "enum": [
+              0,
+              5,
+              15,
+              30
+            ],
+            "type": "integer"
+          },
+          "grid": {
+            "enum": [
+              4,
+              9,
+              16,
+              25
+            ],
+            "type": "integer"
+          }
+        }
+      },
+      "MeetingCancelRequest": {
+        "type": "object",
+        "properties": {
+          "series": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MeetingInviteRequest": {
+        "required": [
+          "memberIds"
+        ],
+        "type": "object",
+        "properties": {
+          "memberIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "StudentFileUploadRequest": {
+        "required": [
+          "contentType",
+          "size"
+        ],
+        "type": "object",
+        "properties": {
+          "contentType": {
+            "type": "string",
+            "enum": [
+              "image/webp",
+              "image/jpeg",
+              "image/png"
+            ]
+          },
+          "size": {
+            "type": "integer"
+          }
+        },
+        "additionalProperties": false
+      },
+      "GuestLinkRequest": {
+        "required": [
+          "code"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          }
+        }
+      },
+      "GuestTicketRequest": {
+        "required": [
+          "code",
+          "name",
+          "key"
+        ],
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "key": {
+            "type": "string",
+            "minLength": 16,
+            "maxLength": 64
+          }
+        }
       }
     }
   },

@@ -170,7 +170,7 @@ export async function verifyOwnerStepUp(
 ): Promise<void> {
   const actor = identify(context);
   if (actor.role !== "owner") {
-    forbidden("Owner privileges and step-up verification are required.");
+    forbidden("Super admin privileges and step-up verification are required.");
   }
   await throttle(context, "owner-stepup", actor.userId, 10, "global");
   const currentPassword = input.currentPassword;
@@ -183,7 +183,7 @@ export async function verifyOwnerStepUp(
     throw new Problem(
       403,
       "step-up-required",
-      "Enter your current Owner password to authorize this sensitive action.",
+      "Enter your current Super admin password to authorize this sensitive action.",
     );
   }
   const credentialCheck = passwordClient();
@@ -202,10 +202,10 @@ export async function verifyOwnerStepUp(
     if (authRes.error.status && authRes.error.status >= 500) {
       throw new Problem(503, "auth-unavailable", "Supabase Auth is temporarily unavailable.");
     }
-    throw new Problem(403, "invalid-credentials", "Owner password verification failed.");
+    throw new Problem(403, "invalid-credentials", "Super admin password verification failed.");
   }
   if (authRes.data.user?.id !== actor.authUserId) {
-    throw new Problem(403, "invalid-credentials", "Owner password verification failed.");
+    throw new Problem(403, "invalid-credentials", "Super admin password verification failed.");
   }
 
   await context.db.transaction(async () => {
@@ -286,7 +286,7 @@ async function resetMfa(context: Context) {
       WHERE u.id=$1 AND b.branch_id=$2 FOR UPDATE OF u
     `, [context.params.id, actor.branchId]);
     if (!target) missing("User not found.");
-    if (target.id === actor.userId) forbidden("Ask another Owner to reset your MFA.");
+    if (target.id === actor.userId) forbidden("Ask another Super admin to reset your MFA.");
     await context.db.rows("UPDATE forge.users SET mfa_enabled=false,version=version+1 WHERE id=$1", [target.id]);
     await context.db.rows("DELETE FROM forge.mfa_credentials WHERE user_id=$1", [target.id]);
     await context.db.rows("DELETE FROM forge.mfa_recovery_codes WHERE user_id=$1", [target.id]);

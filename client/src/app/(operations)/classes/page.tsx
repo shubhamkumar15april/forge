@@ -6,10 +6,13 @@ import { ChevronLeft, ChevronRight, ExternalLink, MapPin, Plus, Users, Video } f
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { CapacityBar } from "@/components/ui/capacity-bar";
+import { SegmentedControl } from "@/components/ui/segmented-control";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { useDemoStore } from "@/demo/demo-store";
 import { isDemoMode } from "@/lib/data/mode";
 import { useSession } from "@/lib/auth/session-context";
+import { branchDay } from "@/lib/branch-day";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
 import { useCustomization } from "@/lib/customization/preferences";
 import {
@@ -19,6 +22,7 @@ import {
   normalizeDeliveryMode,
 } from "@/lib/class-delivery";
 import { cn } from "@/lib/utils";
+import { can } from "@/lib/access/permissions";
 
 interface ClassDisplayItem {
   id: string;
@@ -132,32 +136,15 @@ function ClassesScheduleBoard({
           <span className="text-xs font-medium text-[var(--color-text-secondary)]">{rangeLabel}</span>
         </div>
 
-        <div className="inline-flex rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-1 text-xs font-medium">
-          <button
-            type="button"
-            onClick={() => onViewModeChange("week")}
-            className={cn(
-              "rounded-md px-3 py-1.5 transition-colors",
-              viewMode === "week"
-                ? "bg-[var(--color-bg-surface)] font-semibold text-[var(--color-text-primary)]"
-                : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]",
-            )}
-          >
-            Week
-          </button>
-          <button
-            type="button"
-            onClick={() => onViewModeChange("agenda")}
-            className={cn(
-              "rounded-md px-3 py-1.5 transition-colors",
-              viewMode === "agenda"
-                ? "bg-[var(--color-bg-surface)] font-semibold text-[var(--color-text-primary)]"
-                : "text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]",
-            )}
-          >
-            Agenda
-          </button>
-        </div>
+        <SegmentedControl
+          label="Schedule layout"
+          value={viewMode}
+          options={[
+            { value: "week", label: "Week" },
+            { value: "agenda", label: "Agenda" },
+          ]}
+          onChange={onViewModeChange}
+        />
       </div>
 
       {viewMode === "week" ? (
@@ -170,7 +157,7 @@ function ClassesScheduleBoard({
             return (
               <div key={iso} className="flex min-h-[200px] flex-col">
                 <div className="border-b border-[var(--color-border)] py-3 text-center">
-                  <p className="text-[10px] font-semibold tracking-wider text-[var(--color-text-secondary)] uppercase">
+                  <p className="text-xs font-semibold text-[var(--color-text-secondary)]">
                     {WEEKDAY_NAMES[idx]}
                   </p>
                   <div className="mt-1 flex justify-center">
@@ -187,31 +174,31 @@ function ClassesScheduleBoard({
                   </div>
                 </div>
 
-                <div className="flex-1 space-y-2 p-2.5">
+                <div className="flex-1 space-y-2 p-2">
                   {dayClasses.map((cls) => (
                     <Link
                       key={cls.id}
                       href={`/classes/${cls.id}`}
                       className={cn(
                         "block rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] text-left transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)]",
-                        clsView.density === "compact" ? "p-1.5" : "p-2.5",
+                        clsView.density === "compact" ? "p-1.5" : "p-2",
                       )}
                     >
-                      <p className="tabular-nums text-[11px] text-[var(--color-text-secondary)]">
+                      <p className="tabular-nums text-xs text-[var(--color-text-secondary)]">
                         {cls.startsAt.slice(11, 16)}
                       </p>
-                      <p className="mt-0.5 text-xs font-semibold text-[var(--color-text-primary)]">{cls.name}</p>
+                      <p className="mt-0.5 leading-snug text-xs font-semibold text-[var(--color-text-primary)]">{cls.name}</p>
                       {!clsView.hiddenColumns.includes("trainer") ? (
-                        <p className="text-[11px] text-[var(--color-text-secondary)]">{cls.trainerName}</p>
+                        <p className="text-xs text-[var(--color-text-secondary)]">{cls.trainerName}</p>
                       ) : null}
                       {!clsView.hiddenColumns.includes("delivery") || (!clsView.hiddenColumns.includes("location") && cls.location) ? (
-                        <p className="mt-1 flex items-center gap-1 text-[11px] text-[var(--color-text-secondary)]">
+                        <p className="mt-1 flex items-start gap-1 leading-snug text-xs text-[var(--color-text-secondary)]">
                           {normalizeDeliveryMode(cls.deliveryMode) === "in_person" ? (
-                            <MapPin className="h-3 w-3 shrink-0" aria-hidden="true" />
+                            <MapPin className="mt-0.5 h-3 w-3 shrink-0" aria-hidden="true" />
                           ) : (
-                            <Video className="h-3 w-3 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
+                            <Video className="mt-0.5 h-3 w-3 shrink-0 text-[var(--color-accent-text)]" aria-hidden="true" />
                           )}
-                          <span className="truncate">
+                          <span className="min-w-0">
                             {!clsView.hiddenColumns.includes("delivery") ? getDeliveryLabel(cls.deliveryMode) : ""}
                             {!clsView.hiddenColumns.includes("delivery") && cls.location && !clsView.hiddenColumns.includes("location") ? " · " : ""}
                             {cls.location && !clsView.hiddenColumns.includes("location") ? cls.location : ""}
@@ -219,12 +206,15 @@ function ClassesScheduleBoard({
                         </p>
                       ) : null}
                       {!clsView.hiddenColumns.includes("capacity") ? (
-                        <p className="tabular-nums mt-2 flex items-center gap-1 text-[11px] text-[var(--color-text-secondary)]">
-                          <Users className="h-3 w-3" aria-hidden="true" />
-                          <span>
-                            {cls.bookedCount}/{cls.capacity} booked
-                          </span>
-                        </p>
+                        <div className="mt-2 space-y-1">
+                          <p className="tabular-nums flex items-center gap-1 text-xs text-[var(--color-text-secondary)]">
+                            <Users className="h-3 w-3" aria-hidden="true" />
+                            <span>
+                              {cls.bookedCount}/{cls.capacity} booked
+                            </span>
+                          </p>
+                          <CapacityBar booked={cls.bookedCount} capacity={cls.capacity} />
+                        </div>
                       ) : null}
                     </Link>
                   ))}
@@ -251,7 +241,7 @@ function ClassesScheduleBoard({
                     </Link>
                     {!clsView.hiddenColumns.includes("trainer") || (cls.location && !clsView.hiddenColumns.includes("location")) ? (
                       <p className="text-xs text-[var(--color-text-secondary)]">
-                        {!clsView.hiddenColumns.includes("trainer") ? `Trainer: ${cls.trainerName}` : ""}
+                        {!clsView.hiddenColumns.includes("trainer") ? `Instructor: ${cls.trainerName}` : ""}
                         {!clsView.hiddenColumns.includes("trainer") && cls.location && !clsView.hiddenColumns.includes("location") ? " · " : ""}
                         {cls.location && !clsView.hiddenColumns.includes("location") ? cls.location : ""}
                       </p>
@@ -300,15 +290,15 @@ function ClassesScheduleBoard({
 }
 
 function ServerClassesView() {
-  const { user, authenticated, apiFetch } = useSession();
+  const { user, authenticated, branchTimeZone, apiFetch } = useSession();
   const { prefs } = useCustomization();
   const clsView = prefs.views.classes;
-  const isDesk = user?.role === "owner" || user?.role === "manager" || user?.role === "reception";
+  const isDesk = can(user, "classes.manage");
   const [classes, setClasses] = useState<ServerClassRow[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [loadingMore, setLoadingMore] = useState(false);
   const [trainers, setTrainers] = useState<ServerTrainerOpt[]>([]);
-  const [todayIso, setTodayIso] = useState(() => new Date().toISOString().slice(0, 10));
+  const todayIso = branchDay(branchTimeZone);
   const [manualViewMode, setManualViewMode] = useState<"week" | "agenda" | null>(null);
 
   useEffect(() => {
@@ -319,14 +309,12 @@ function ServerClassesView() {
       apiFetch<{ items: ServerTrainerOpt[] }>("/api/v1/trainers").catch(() => ({
         data: { items: [] as ServerTrainerOpt[] },
       })),
-      apiFetch<{ gymDay: string }>("/api/v1/overview").catch(() => ({ data: { gymDay: "" } })),
     ])
-      .then(([cls, tr, ov]) => {
+      .then(([cls, tr]) => {
         if (!active) return;
         setClasses(cls.data.items);
         setNextCursor(cls.data.nextCursor ?? null);
         setTrainers(tr.data.items);
-        if (ov.data.gymDay) setTodayIso(ov.data.gymDay);
       })
       .catch(() => {});
     return () => {
@@ -369,15 +357,15 @@ function ServerClassesView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Classes"
+        title="Class Sessions"
         subtitle="Plan your week and manage session bookings."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ViewCustomizer
               sectionKey="classes"
-              title="Classes"
+              title="Class Sessions"
               columns={[
-                { id: "trainer", label: "Trainer" },
+                { id: "trainer", label: "Instructor" },
                 { id: "delivery", label: "Delivery mode" },
                 { id: "location", label: "Studio location" },
                 { id: "capacity", label: "Booked / capacity" },
@@ -449,15 +437,15 @@ function DemoClassesView() {
   return (
     <div className="space-y-6">
       <PageHeader
-        title="Classes"
+        title="Class Sessions"
         subtitle="Plan your week and manage session bookings."
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <ViewCustomizer
               sectionKey="classes"
-              title="Classes"
+              title="Class Sessions"
               columns={[
-                { id: "trainer", label: "Trainer" },
+                { id: "trainer", label: "Instructor" },
                 { id: "delivery", label: "Delivery mode" },
                 { id: "location", label: "Studio location" },
                 { id: "capacity", label: "Booked / capacity" },

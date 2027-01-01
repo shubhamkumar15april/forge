@@ -40,6 +40,16 @@ function deploy(dryRun) {
 
   const config = JSON.parse(readFileSync(projectPath("wrangler.jsonc"), "utf8"));
   if (hyperdrive) config.hyperdrive = [{ binding: "HYPERDRIVE", id: hyperdrive }];
+  // Run the Worker next to the Supabase database (wrangler.jsonc "placement"), so each
+  // SQL round trip is short. FORGE_PLACEMENT=smart|off|<provider:region> overrides it,
+  // e.g. after moving the database to another region.
+  const placement = process.env.FORGE_PLACEMENT?.trim();
+  if (placement === "off") delete config.placement;
+  else if (placement === "smart") config.placement = { mode: "smart" };
+  else if (placement) {
+    if (!/^(aws|gcp|azure):[a-z0-9-]+$/.test(placement)) throw new Error("FORGE_PLACEMENT must be smart, off or a region such as aws:ap-northeast-1.");
+    config.placement = { region: placement };
+  }
   const target = projectPath(".wrangler-deploy.json");
   if (existsSync(target)) unlinkSync(target);
   writeFileSync(target, JSON.stringify(config, null, 2), { flag: "wx" });

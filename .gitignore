@@ -8,20 +8,21 @@
 # Node / Next.js
 node_modules/
 client/.next*/
-client/.open-next/
-.wrangler/
-client/.wrangler-deploy.json
-.dev.vars
-.dev.vars.*
-supabase/.temp/
-supabase/.branches/
 client/out/
 client/playwright-report/
 client/test-results/
 coverage/
 *.tsbuildinfo
 
+
 # Logs & OS
 *.log
 .DS_Store
 Thumbs.db
+temp/
+
+# Student app builds (npm run app:build, npm run app:android)
+client/.open-next/
+client/.wrangler/
+client/public/app/
+client/android-web/

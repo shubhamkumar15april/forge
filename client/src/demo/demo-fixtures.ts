@@ -8,7 +8,7 @@ export function createInitialDemoState(): DemoState {
     activeRole: "owner",
     branch: {
       id: "br_indiranagar",
-      name: "Forge Iron & Conditioning (Demo)",
+      name: "Forge Dance Academy (Demo)",
       timeZone: "Asia/Kolkata",
       currency: "INR",
       defaultCountryCode: "+91",
@@ -21,7 +21,7 @@ export function createInitialDemoState(): DemoState {
         id: "tr_01",
         branchId: "br_indiranagar",
         name: "Aarav Menon",
-        specialty: "Strength & Barbell",
+        specialty: "Bharatanatyam & Kathak",
         phone: "+919000000101",
         email: "aarav.menon@example.com",
         status: "active",
@@ -34,7 +34,7 @@ export function createInitialDemoState(): DemoState {
         id: "tr_02",
         branchId: "br_indiranagar",
         name: "Meera Nair",
-        specialty: "HIIT & Mobility",
+        specialty: "Hip-hop & Contemporary",
         phone: "+919000000102",
         email: "meera.nair@example.com",
         status: "active",
@@ -48,8 +48,8 @@ export function createInitialDemoState(): DemoState {
       {
         id: "pl_monthly",
         branchId: "br_indiranagar",
-        name: "Monthly All-Access",
-        description: "30-day full gym floor and group classes",
+        name: "Monthly All-Styles",
+        description: "30 days of all batches and open practice",
         active: true,
         currentVersionId: "pv_monthly_2",
         versions: [
@@ -80,8 +80,8 @@ export function createInitialDemoState(): DemoState {
       {
         id: "pl_quarterly",
         branchId: "br_indiranagar",
-        name: "Quarterly Performance",
-        description: "90-day membership with up to 15 days freeze per pause",
+        name: "Quarterly Batch",
+        description: "90-day enrolment with up to 15 days freeze per pause",
         active: true,
         currentVersionId: "pv_quarterly_1",
         versions: [
@@ -101,8 +101,8 @@ export function createInitialDemoState(): DemoState {
       {
         id: "pl_annual",
         branchId: "br_indiranagar",
-        name: "Annual Foundational",
-        description: "365-day membership with up to 30 days freeze per pause",
+        name: "Annual Academy",
+        description: "365-day enrolment with up to 30 days freeze per pause",
         active: true,
         currentVersionId: "pv_annual_1",
         versions: [
@@ -121,7 +121,7 @@ export function createInitialDemoState(): DemoState {
       },
     ],
     members: [
-      { id: "m_01", branchId: "br_indiranagar", memberCode: "M-000001", firstName: "Rohan", lastName: "Deshmukh", phone: "+919000000001", email: "rohan.deshmukh@example.com", notes: "Morning barbell regular", status: "active", createdAt: "2026-08-01T06:00:00Z" },
+      { id: "m_01", branchId: "br_indiranagar", memberCode: "M-000001", firstName: "Rohan", lastName: "Deshmukh", phone: "+919000000001", email: "rohan.deshmukh@example.com", notes: "Morning batch regular", status: "active", createdAt: "2026-08-01T06:00:00Z" },
       { id: "m_02", branchId: "br_indiranagar", memberCode: "M-000002", firstName: "Ananya", lastName: "Kulkarni", phone: "+919000000002", email: "ananya.kulkarni@example.com", notes: null, status: "active", createdAt: "2026-09-10T08:00:00Z" },
       { id: "m_03", branchId: "br_indiranagar", memberCode: "M-000003", firstName: "Vikram", lastName: "Joshi", phone: "+919000000003", email: "vikram.joshi@example.com", notes: "Travelling till 05 Dec", status: "active", createdAt: "2026-09-15T09:00:00Z" },
       { id: "m_04", branchId: "br_indiranagar", memberCode: "M-000004", firstName: "Priya", lastName: "Subramanian", phone: "+919000000004", email: "priya.subramanian@example.com", notes: "Starting Dec 5", status: "active", createdAt: "2026-11-28T10:00:00Z" },
@@ -132,7 +132,7 @@ export function createInitialDemoState(): DemoState {
       { id: "m_09", branchId: "br_indiranagar", memberCode: "M-000009", firstName: "Arjun", lastName: "Bhat", phone: "+919000000009", email: "arjun.bhat@example.com", notes: "Has unallocated credit ₹500", status: "active", createdAt: "2026-10-01T08:00:00Z" },
       { id: "m_10", branchId: "br_indiranagar", memberCode: "M-000010", firstName: "Sneha", lastName: "Patel", phone: "+919000000010", email: "sneha.patel@example.com", notes: "Expiring in 4 days", status: "active", createdAt: "2026-11-05T08:00:00Z" },
       { id: "m_11", branchId: "br_indiranagar", memberCode: "M-000011", firstName: "Kabir", lastName: "Malhotra", phone: "+919000000011", email: "kabir.malhotra@example.com", notes: null, status: "active", createdAt: "2026-11-10T09:00:00Z" },
-      { id: "m_12", branchId: "br_indiranagar", memberCode: "M-000012", firstName: "Tanvi", lastName: "Rao", phone: "+919000000012", email: "tanvi.rao@example.com", notes: "HIIT enthusiast", status: "active", createdAt: "2026-11-12T10:00:00Z" },
+      { id: "m_12", branchId: "br_indiranagar", memberCode: "M-000012", firstName: "Tanvi", lastName: "Rao", phone: "+919000000012", email: "tanvi.rao@example.com", notes: "Hip-hop enthusiast", status: "active", createdAt: "2026-11-12T10:00:00Z" },
     ],
     trainerAssignments: [
       { id: "ta_01", memberId: "m_01", trainerId: "tr_01", assignedFrom: "2026-08-01", assignedTo: null },
@@ -167,17 +167,17 @@ export function createInitialDemoState(): DemoState {
       },
     ],
     membershipEvents: [
-      { id: "me_01", membershipId: "ms_01", type: "created", occurredOn: "2026-08-01", detail: "Annual Foundational started", createdAt: "2026-08-01T06:00:00Z" },
+      { id: "me_01", membershipId: "ms_01", type: "created", occurredOn: "2026-08-01", detail: "Annual Academy started", createdAt: "2026-08-01T06:00:00Z" },
       { id: "me_02", membershipId: "ms_03", type: "frozen", occurredOn: "2026-11-25", detail: "Freeze started; 19 days preserved", createdAt: "2026-11-25T05:00:00Z" },
     ],
     invoices: [
-      { id: "inv_01", memberId: "m_01", membershipId: "ms_01", number: "INV-2026-000001", issueDate: "2026-08-01", dueDate: "2026-08-08", status: "paid", totalMinor: 2400000, currency: "INR", voidReason: null, lines: [{ id: "il_01", description: "Annual Foundational", quantity: 1, unitPriceMinor: 2400000, amountMinor: 2400000 }] },
-      { id: "inv_02", memberId: "m_02", membershipId: "ms_02", number: "INV-2026-000002", issueDate: "2026-09-10", dueDate: "2026-09-17", status: "paid", totalMinor: 720000, currency: "INR", voidReason: null, lines: [{ id: "il_02", description: "Quarterly Performance", quantity: 1, unitPriceMinor: 720000, amountMinor: 720000 }] },
-      { id: "inv_03", memberId: "m_03", membershipId: "ms_03", number: "INV-2026-000003", issueDate: "2026-09-15", dueDate: "2026-09-22", status: "paid", totalMinor: 720000, currency: "INR", voidReason: null, lines: [{ id: "il_03", description: "Quarterly Performance", quantity: 1, unitPriceMinor: 720000, amountMinor: 720000 }] },
-      { id: "inv_04", memberId: "m_04", membershipId: "ms_04", number: "INV-2026-000004", issueDate: "2026-11-28", dueDate: "2026-12-05", status: "open", totalMinor: 280000, currency: "INR", voidReason: null, lines: [{ id: "il_04", description: "Monthly All-Access (v2)", quantity: 1, unitPriceMinor: 280000, amountMinor: 280000 }] },
-      { id: "inv_06", memberId: "m_06", membershipId: "ms_06", number: "INV-2026-000006", issueDate: "2026-10-12", dueDate: "2026-10-19", status: "partially_paid", totalMinor: 720000, currency: "INR", voidReason: null, lines: [{ id: "il_06", description: "Quarterly Performance", quantity: 1, unitPriceMinor: 720000, amountMinor: 720000 }] },
-      { id: "inv_09", memberId: "m_09", membershipId: "ms_09", number: "INV-2026-000009", issueDate: "2026-10-01", dueDate: "2026-10-08", status: "paid", totalMinor: 720000, currency: "INR", voidReason: null, lines: [{ id: "il_09", description: "Quarterly Performance", quantity: 1, unitPriceMinor: 720000, amountMinor: 720000 }] },
-      { id: "inv_10", memberId: "m_10", membershipId: "ms_10", number: "INV-2026-000010", issueDate: "2026-11-05", dueDate: "2026-11-12", status: "open", totalMinor: 280000, currency: "INR", voidReason: null, lines: [{ id: "il_10", description: "Monthly All-Access (v2)", quantity: 1, unitPriceMinor: 280000, amountMinor: 280000 }] },
+      { id: "inv_01", memberId: "m_01", membershipId: "ms_01", number: "INV-2026-000001", issueDate: "2026-08-01", dueDate: "2026-08-08", status: "paid", totalMinor: 2400000, currency: "INR", voidReason: null, lines: [{ id: "il_01", description: "Annual Academy", quantity: 1, unitPriceMinor: 2400000, amountMinor: 2400000 }] },
+      { id: "inv_02", memberId: "m_02", membershipId: "ms_02", number: "INV-2026-000002", issueDate: "2026-09-10", dueDate: "2026-09-17", status: "paid", totalMinor: 720000, currency: "INR", voidReason: null, lines: [{ id: "il_02", description: "Quarterly Batch", quantity: 1, unitPriceMinor: 720000, amountMinor: 720000 }] },
+      { id: "inv_03", memberId: "m_03", membershipId: "ms_03", number: "INV-2026-000003", issueDate: "2026-09-15", dueDate: "2026-09-22", status: "paid", totalMinor: 720000, currency: "INR", voidReason: null, lines: [{ id: "il_03", description: "Quarterly Batch", quantity: 1, unitPriceMinor: 720000, amountMinor: 720000 }] },
+      { id: "inv_04", memberId: "m_04", membershipId: "ms_04", number: "INV-2026-000004", issueDate: "2026-11-28", dueDate: "2026-12-05", status: "open", totalMinor: 280000, currency: "INR", voidReason: null, lines: [{ id: "il_04", description: "Monthly All-Styles (v2)", quantity: 1, unitPriceMinor: 280000, amountMinor: 280000 }] },
+      { id: "inv_06", memberId: "m_06", membershipId: "ms_06", number: "INV-2026-000006", issueDate: "2026-10-12", dueDate: "2026-10-19", status: "partially_paid", totalMinor: 720000, currency: "INR", voidReason: null, lines: [{ id: "il_06", description: "Quarterly Batch", quantity: 1, unitPriceMinor: 720000, amountMinor: 720000 }] },
+      { id: "inv_09", memberId: "m_09", membershipId: "ms_09", number: "INV-2026-000009", issueDate: "2026-10-01", dueDate: "2026-10-08", status: "paid", totalMinor: 720000, currency: "INR", voidReason: null, lines: [{ id: "il_09", description: "Quarterly Batch", quantity: 1, unitPriceMinor: 720000, amountMinor: 720000 }] },
+      { id: "inv_10", memberId: "m_10", membershipId: "ms_10", number: "INV-2026-000010", issueDate: "2026-11-05", dueDate: "2026-11-12", status: "open", totalMinor: 280000, currency: "INR", voidReason: null, lines: [{ id: "il_10", description: "Monthly All-Styles (v2)", quantity: 1, unitPriceMinor: 280000, amountMinor: 280000 }] },
     ],
     payments: [
       { id: "pay_01", memberId: "m_01", amountMinor: 2400000, currency: "INR", method: "bank_transfer", receivedAt: "2026-08-01T06:15:00Z", externalReference: "NEFT-8801", },
@@ -203,7 +203,7 @@ export function createInitialDemoState(): DemoState {
     classes: [
       {
         id: "cls_01",
-        name: "Morning Barbell Foundations",
+        name: "Morning Bharatanatyam Basics",
         trainerId: "tr_01",
         startsAt: "2026-11-30T01:30:00Z",
         endsAt: "2026-11-30T02:30:00Z",
@@ -211,11 +211,11 @@ export function createInitialDemoState(): DemoState {
         status: "scheduled",
         deliveryMode: "in_person",
         meetingUrl: null,
-        location: "Main Barbell Bay",
+        location: "Main Hall",
       },
       {
         id: "cls_02",
-        name: "Evening HIIT & Core",
+        name: "Evening Hip-hop Choreography",
         trainerId: "tr_02",
         startsAt: "2026-11-30T13:00:00Z",
         endsAt: "2026-11-30T14:00:00Z",
@@ -227,7 +227,7 @@ export function createInitialDemoState(): DemoState {
       },
       {
         id: "cls_03",
-        name: "Mobility Reset",
+        name: "Contemporary Flow",
         trainerId: "tr_02",
         startsAt: "2026-12-02T12:30:00Z",
         endsAt: "2026-12-02T13:30:00Z",
@@ -239,7 +239,7 @@ export function createInitialDemoState(): DemoState {
       },
       {
         id: "cls_04",
-        name: "Saturday Conditioning",
+        name: "Saturday Bollywood Jam",
         trainerId: "tr_01",
         startsAt: "2026-12-05T02:30:00Z",
         endsAt: "2026-12-05T03:30:00Z",

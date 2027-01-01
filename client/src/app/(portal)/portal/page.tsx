@@ -4,9 +4,14 @@ import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { ExternalLink, MapPin } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
+import { Avatar } from "@/components/ui/avatar";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonCards } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { Toast } from "@/components/ui/toast";
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import type { DerivedMemberStatus } from "@/demo/types";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
@@ -67,7 +72,7 @@ export default function PortalPage() {
   const [delReason, setDelReason] = useState("");
   const [submittingDel, setSubmittingDel] = useState(false);
   const [loadingPortal, setLoadingPortal] = useState(!demo);
-  const [feedback, setFeedback] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -111,7 +116,6 @@ export default function PortalPage() {
     e.preventDefault();
     if (submittingDel) return;
     setError(null);
-    setFeedback(null);
     setSubmittingDel(true);
     try {
       await apiFetch("/api/v1/portal/member/deletion-request", {
@@ -119,7 +123,7 @@ export default function PortalPage() {
         body: { reason: delReason.trim() },
       });
       setDelReason("");
-      setFeedback("Deletion request submitted to branch Owner.");
+      setToast("Deletion request submitted to branch Super admin.");
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Failed to submit deletion request.");
     } finally {
@@ -130,10 +134,10 @@ export default function PortalPage() {
   if (demo) {
     return (
       <div className="space-y-6">
-        <PageHeader title="Self-Service Portal" subtitle="Member and Trainer read-only portals" />
+        <PageHeader title="Self-Service Portal" subtitle="Student and instructor portals" />
         <Card>
           <CardTitle>Self-Service Portal (Demo)</CardTitle>
-          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Member and Trainer read-only portals run in server mode.</p>
+          <p className="mt-2 text-sm text-[var(--color-text-secondary)]">Student and Instructor read-only portals run in server mode.</p>
         </Card>
       </div>
     );
@@ -143,44 +147,37 @@ export default function PortalPage() {
     <div className="space-y-6">
       <PageHeader
         title="Self-Service Portal"
-        subtitle={user?.role === "trainer" ? "Your assigned members, classes, and tasks" : "Your membership, bookings, and data rights"}
+        subtitle={user?.role === "trainer" ? "Your assigned students, classes, and tasks" : "Your enrolment, bookings, and data rights"}
       />
 
-      {error ? (
-        <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">
-          {error}
-        </p>
-      ) : null}
-      {feedback ? (
-        <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">
-          {feedback}
-        </p>
-      ) : null}
+      <Notice tone="error">{error}</Notice>
+      <Toast onClose={() => setToast(null)}>{toast}</Toast>
 
       {user?.role !== "member" && user?.role !== "trainer" ? (
         <Card>
           <p className="text-sm text-[var(--color-text-secondary)]">
-            Portal views are scoped to signed-in Member and Trainer accounts. Use the staff Overview for front-desk workflows.
+            Portal views are scoped to signed-in Student and Instructor accounts. Use the staff Overview for front-desk workflows.
           </p>
         </Card>
       ) : null}
 
       {loadingPortal && !memberData && !trainerData && !error ? (
-        <Card>
-          <p className="text-sm text-[var(--color-text-secondary)]">Loading portal…</p>
-        </Card>
+        <SkeletonCards label="Loading portal" cards={3} />
       ) : null}
 
       {memberData ? (
         <div className="space-y-6">
           <Card className="flex flex-wrap items-center justify-between gap-4">
-            <div>
-              <CardTitle>
-                {memberData.member.firstName} {memberData.member.lastName} ({memberData.member.memberCode})
-              </CardTitle>
-              <p className="text-xs text-[var(--color-text-secondary)]">
-                {memberData.member.phone ?? "No phone"} · {memberData.member.email ?? "No email"}
-              </p>
+            <div className="flex items-center gap-3">
+              <Avatar name={`${memberData.member.firstName} ${memberData.member.lastName}`} />
+              <div>
+                <CardTitle>
+                  {memberData.member.firstName} {memberData.member.lastName} ({memberData.member.memberCode})
+                </CardTitle>
+                <p className="text-xs text-[var(--color-text-secondary)]">
+                  {memberData.member.phone ?? "No phone"} · {memberData.member.email ?? "No email"}
+                </p>
+              </div>
             </div>
             <div className="flex flex-wrap items-center gap-2">
               <MemberStatusBadge status={memberData.member.accessStatus} />
@@ -194,9 +191,9 @@ export default function PortalPage() {
 
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
-              <CardTitle className="mb-2">Memberships</CardTitle>
+              <CardTitle className="mb-2">Enrolments</CardTitle>
               {memberData.memberships.length === 0 ? (
-                <p className="text-sm text-[var(--color-text-secondary)]">No active or historical memberships found.</p>
+                <p className="text-sm text-[var(--color-text-secondary)]">No active or historical enrolments found.</p>
               ) : (
                 <ul className="space-y-2 text-sm">
                   {memberData.memberships.map((ms) => (
@@ -234,7 +231,7 @@ export default function PortalPage() {
             <Card>
               <CardTitle className="mb-2">Upcoming Classes</CardTitle>
               {memberData.upcomingBookings.length === 0 ? (
-                <p className="text-sm text-[var(--color-text-secondary)]">No upcoming class bookings.</p>
+                <EmptyState title="No upcoming class bookings" />
               ) : (
                 <ul className="space-y-2 text-sm">
                   {memberData.upcomingBookings.map((b) => (
@@ -272,10 +269,10 @@ export default function PortalPage() {
               <CardTitle className="mb-2">Quick Links</CardTitle>
               <div className="flex flex-wrap gap-2">
                 <Button asChild variant="secondary">
-                  <Link href="/workouts">My workouts</Link>
+                  <Link href="/workouts">My practice plans</Link>
                 </Button>
                 <Button asChild variant="secondary">
-                  <Link href="/assessments">My assessments & consent</Link>
+                  <Link href="/assessments">My skill reviews & consent</Link>
                 </Button>
                 <Button asChild variant="secondary">
                   <Link href="/classes">Class schedule</Link>
@@ -325,7 +322,7 @@ export default function PortalPage() {
                   value={delReason}
                   onChange={(e) => setDelReason(e.target.value)}
                   placeholder="Reason for deletion request"
-                  className="min-h-11 flex-1 rounded-md border border-[var(--color-border)] px-3 py-2 text-sm"
+                  className="field min-w-0 flex-1"
                 />
                 <Button type="submit" variant="danger" loading={submittingDel}>
                   Submit request
@@ -340,28 +337,29 @@ export default function PortalPage() {
         <div className="space-y-6">
           <div className="grid gap-6 lg:grid-cols-2">
             <Card>
-              <CardTitle className="mb-2">Assigned Members</CardTitle>
+              <CardTitle className="mb-2">Assigned Students</CardTitle>
               {trainerData.assignedMembers.length === 0 ? (
-                <p className="text-sm text-[var(--color-text-secondary)]">No members currently assigned.</p>
+                <p className="text-sm text-[var(--color-text-secondary)]">No students currently assigned.</p>
               ) : (
                 <ul className="space-y-2 text-sm">
                   {trainerData.assignedMembers.map((m) => (
-                    <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2">
-                      <Link href={`/members/${m.id}`} className="font-medium text-[var(--color-accent-text)] hover:underline">
-                        {m.displayName} ({m.memberCode})
+                    <li key={m.id} className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--color-border)] pb-2 last:border-b-0">
+                      <Link href={`/members/${m.id}`} className="flex items-center gap-2.5 font-medium text-[var(--color-accent-text)] hover:underline">
+                        <Avatar name={m.displayName} />
+                        <span>{m.displayName} ({m.memberCode})</span>
                       </Link>
                       <div className="flex flex-wrap gap-2">
                         <Link
                           href={`/workouts?memberId=${encodeURIComponent(m.id)}`}
                           className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-xs font-medium hover:border-[var(--color-border-strong)]"
                         >
-                          Workouts
+                          Practice plans
                         </Link>
                         <Link
                           href={`/assessments?memberId=${encodeURIComponent(m.id)}`}
                           className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-2.5 text-xs font-medium hover:border-[var(--color-border-strong)]"
                         >
-                          Assessments
+                          Skill reviews
                         </Link>
                       </div>
                     </li>

@@ -55,7 +55,7 @@ async function writeClass(context: Context, isUpdate: boolean) {
     const endsAt = input.endsAt == null && existing ? existing.endsAt.toISOString() : instant(input.endsAt, "endsAt");
     if (endsAt <= startsAt) invalid("Class must end after it starts.");
     const capacity = input.capacity == null && existing ? existing.capacity : integer(input.capacity, "capacity", 1, 2_147_483_647);
-    if (trainerId && !await context.db.one("SELECT 1 FROM forge.trainers WHERE id=$1 AND branch_id=$2", [trainerId, a.branchId])) missing("Trainer not found.");
+    if (trainerId && !await context.db.one("SELECT 1 FROM forge.trainers WHERE id=$1 AND branch_id=$2", [trainerId, a.branchId])) missing("Instructor not found.");
     const options = delivery(input.deliveryMode ?? existing?.deliveryMode ?? "in_person",
       input.meetingUrl ?? existing?.meetingUrl, input.location ?? existing?.location);
     const result = { id: existing?.id ?? id("cls"), name, trainerId, startsAt, endsAt, capacity,
@@ -90,7 +90,7 @@ async function checkIn(context: Context, override: boolean) {
   const today = gymDay(b.timeZone, now);
   const result = await context.db.transaction(async () => {
     const m = await member(context, memberId, { lock: true });
-    if (m.status === "anonymized") conflict("Anonymized members cannot check in.");
+    if (m.status === "anonymized") conflict("Anonymized students cannot check in.");
     await reconcileMember(context, b, memberId, today);
     const active = await memberAccess(context, memberId, today) === "active";
     const totals = await context.db.one<{ duplicate: Date | null; amount: number }>(`
@@ -102,7 +102,7 @@ async function checkIn(context: Context, override: boolean) {
           FROM forge.invoices i WHERE i.branch_id=$1 AND i.member_id=$2 AND i.status IN ('open','partially_paid')),0)::float8 AS amount
     `, [b.id, memberId, now]);
     if (totals?.duplicate) return new Problem(409, "duplicate-checkin", `Duplicate check-in rejected. Prior check-in at ${totals.duplicate.toISOString()}.`);
-    if (!active && !override) return new Problem(403, "no-active-membership", "Member does not have an active membership covering today.");
+    if (!active && !override) return new Problem(403, "no-active-membership", "Student does not have an active enrolment covering today.");
     const result = { id: id("att"), memberId, checkedInAt: now, gymDay: today,
       source: override ? "manual_override" : "desk", accessStatus: active ? "active" : "override",
       outstandingMinor: totals?.amount ?? 0, currency: b.currency };
@@ -126,7 +126,7 @@ async function createBooking(context: Context) {
   const today = gymDay(b.timeZone);
   return idempotent(context, input, async () => {
     const m = await member(context, memberId, { lock: true });
-    if (m.status === "anonymized") conflict("Anonymized members cannot book.");
+    if (m.status === "anonymized") conflict("Anonymized students cannot book.");
     await reconcileMember(context, b, m.id, today);
     const c = await gymClass(context, classId, true);
     if (c.status !== "scheduled") conflict("Class is cancelled.");
@@ -157,7 +157,7 @@ async function createBooking(context: Context) {
     if (!await context.db.one(`
       SELECT 1 FROM forge.memberships WHERE branch_id=$1 AND member_id=$2 AND status IN ('active','scheduled')
         AND start_date<=$3 AND end_date>=$3 AND (cancel_effective_date IS NULL OR cancel_effective_date>$3)
-    `, [b.id, m.id, classDay])) invalid("Member does not hold an active or scheduled membership covering the class date.");
+    `, [b.id, m.id, classDay])) invalid("Student does not hold an active or scheduled enrolment covering the class date.");
     const counts = await context.db.one<{ booked: number; sequence: number }>(`
       SELECT count(*) FILTER (WHERE status='booked')::int AS booked,coalesce(max(waitlist_seq),0) AS sequence
       FROM forge.bookings WHERE class_id=$1 AND branch_id=$2
@@ -217,7 +217,7 @@ async function cancelBooking(context: Context) {
           break;
         }
         await context.db.rows("UPDATE forge.bookings SET status='skipped',skip_reason=$2 WHERE id=$1", [
-          next.id, next.anonymized ? "Member anonymized" : "No eligible membership covering class date",
+          next.id, next.anonymized ? "Student anonymized" : "No eligible enrolment covering class date",
         ]);
         await audit(context, "booking.waitlist_skipped", "booking", next.id);
       }

@@ -9,11 +9,11 @@ import { insert } from "../platform/postgres";
 import { csvDownload } from "../api/csv";
 import { member, memberAccess, membershipRows } from "./members";
 
-const healthDisclaimer = "Workouts and body measurements are non-medical, non-nutrition fitness tracking notes and do not constitute professional medical advice.";
+const healthDisclaimer = "Practice plans and skill reviews are dance training notes only. They are not medical or nutrition advice.";
 
 async function healthMember(context: Context, memberId: string, trainerOnly = false, lock = false) {
   const a = identify(context);
-  if (a.role !== "trainer" && (trainerOnly || a.role !== "member" || a.memberId !== memberId)) missing("Member not found.");
+  if (a.role !== "trainer" && (trainerOnly || a.role !== "member" || a.memberId !== memberId)) missing("Student not found.");
   return member(context, memberId, { active: true, lock });
 }
 
@@ -21,12 +21,12 @@ async function writeWorkout(context: Context, newPlan: boolean) {
   const a = identify(context);
   const input = await json(context);
   const content = jsonObjectString(input.contentJson || "{}", "contentJson");
-  if (a.role !== "trainer" || !a.trainerId) missing("Workout plan not found.");
+  if (a.role !== "trainer" || !a.trainerId) missing("Practice plan not found.");
   const trainerId = a.trainerId;
   return context.db.transaction(async () => {
     const existing = newPlan ? null : await context.db.one<{ id: string; member_id: string; title: string }>(
       "SELECT id,title,member_id FROM forge.workout_plans WHERE id=$1 AND branch_id=$2 FOR UPDATE", [context.params.id, a.branchId]);
-    if (!newPlan && !existing) missing("Workout plan not found.");
+    if (!newPlan && !existing) missing("Practice plan not found.");
     const m = await healthMember(context, existing?.member_id ?? context.params.id ?? "", true, true);
     const planId = existing?.id ?? id("wp");
     const title = existing?.title ?? string(input.title, "title");
@@ -52,17 +52,17 @@ async function writeWorkout(context: Context, newPlan: boolean) {
 
 async function publishWorkout(context: Context) {
   const a = identify(context);
-  if (a.role !== "trainer" || !a.trainerId) missing("Workout plan not found.");
+  if (a.role !== "trainer" || !a.trainerId) missing("Practice plan not found.");
   return context.db.transaction(async () => {
     const plan = await context.db.one<{ id: string; member_id: string }>(
       "SELECT id,member_id FROM forge.workout_plans WHERE id=$1 AND branch_id=$2 FOR UPDATE", [context.params.id, a.branchId]);
-    if (!plan) missing("Workout plan not found.");
+    if (!plan) missing("Practice plan not found.");
     await healthMember(context, plan.member_id, true, true);
     const version = await context.db.one<{ id: string; version_no: number; published_at: Date | null }>(`
       SELECT id,version_no,published_at FROM forge.workout_plan_versions WHERE id=$1 AND plan_id=$2 FOR UPDATE
     `, [context.params.versionId, plan.id]);
-    if (!version) missing("Workout version not found.");
-    if (version.published_at) conflict("Published workout plan versions are immutable.");
+    if (!version) missing("Practice plan version not found.");
+    if (version.published_at) conflict("Published practice plan versions are immutable.");
     const publishedAt = new Date();
     await context.db.rows("UPDATE forge.workout_plan_versions SET published_at=$2 WHERE id=$1", [version.id, publishedAt]);
     await audit(context, "workout_plan.published", "workout_plan", plan.id, { versionNo: version.version_no });
@@ -72,7 +72,7 @@ async function publishWorkout(context: Context) {
 
 async function grantConsent(context: Context) {
   const a = identify(context);
-  if (a.role === "trainer") forbidden("Only the member may grant health consent.");
+  if (a.role === "trainer") forbidden("Only the student may grant health consent.");
   const input = await json(context);
   const purpose = optional(input.purpose, "purpose", 64) ?? "assessments";
   const evidenceNote = string(input.evidenceNote, "evidenceNote", 500);
@@ -90,7 +90,7 @@ async function grantConsent(context: Context) {
 
 async function withdrawConsent(context: Context) {
   const a = identify(context);
-  if (a.role === "trainer") forbidden("Only the member may withdraw health consent.");
+  if (a.role === "trainer") forbidden("Only the student may withdraw health consent.");
   return context.db.transaction(async () => {
     const item = await context.db.one<{ member_id: string; id: string }>(
       "SELECT id,member_id FROM forge.consents WHERE id=$1 AND branch_id=$2", [context.params.id, a.branchId]);
@@ -116,7 +116,7 @@ async function createAssessment(context: Context) {
       SELECT id FROM forge.consents WHERE branch_id=$1 AND member_id=$2 AND purpose='assessments' AND withdrawn_at IS NULL
       ORDER BY granted_at DESC,id LIMIT 1 FOR UPDATE
     `, [a.branchId, m.id]);
-    if (!consent) conflict("Active assessment consent is required.", "consent-required");
+    if (!consent) conflict("Active skill review consent is required.", "consent-required");
     const assessmentId = id("asm");
     await insert(context.db, "assessments", {
       id: assessmentId, branch_id: a.branchId, member_id: m.id, assessed_on: assessedOn, assessor_user_id: a.userId,
@@ -129,7 +129,7 @@ async function createAssessment(context: Context) {
 
 async function ownMember(context: Context, lock = false) {
   const a = identify(context);
-  if (a.role !== "member" || !a.memberId) forbidden("Member portal requires a linked Member account.");
+  if (a.role !== "member" || !a.memberId) forbidden("Student portal requires a linked Student account.");
   return member(context, a.memberId, { active: true, lock });
 }
 
@@ -163,7 +163,7 @@ async function memberPortal(context: Context) {
 
 async function trainerPortal(context: Context) {
   const a = identify(context);
-  if (a.role !== "trainer" || !a.trainerId) forbidden("Trainer portal requires a linked Trainer account.");
+  if (a.role !== "trainer" || !a.trainerId) forbidden("Instructor portal requires a linked Instructor account.");
   return context.db.one(`
     SELECT $2::text AS "trainerId",
       coalesce((SELECT jsonb_agg(t) FROM (SELECT m.id,m.member_code AS "memberCode",m.first_name||' '||m.last_name AS "displayName"

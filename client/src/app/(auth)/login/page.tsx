@@ -6,18 +6,22 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, HelpCircle, KeyRound, Lock, ShieldCheck } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { getForgeMode } from "@/lib/data/mode";
+import { useBrand } from "@/lib/brand/brand-context";
+import { BrandLogo } from "@/components/brand/brand-mark";
+import { homePage, type PermissionHolder } from "@/lib/access/permissions";
 
-function resolvePostLoginPath(role: string, mustChange: boolean): string {
-  if (mustChange) return "/my-account";
-  if (role === "member" || role === "trainer") return "/portal";
-  return "/overview";
+function resolvePostLoginPath(user: PermissionHolder, mustChange: boolean): string {
+  return mustChange ? "/my-account" : homePage(user);
 }
 
 export default function LoginPage() {
   const router = useRouter();
   const { loading, authenticated, mustChangePassword, user, refreshSession, setCsrfToken, apiFetch } = useSession();
+  const { brand } = useBrand();
   const redirectingRef = useRef(false);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -35,7 +39,7 @@ export default function LoginPage() {
   useEffect(() => {
     if (mode !== "server" || loading || !authenticated || !user || mfaChallengeToken || redirectingRef.current) return;
     redirectingRef.current = true;
-    router.replace(resolvePostLoginPath(user.role, mustChangePassword));
+    router.replace(resolvePostLoginPath(user, mustChangePassword));
   }, [authenticated, loading, mfaChallengeToken, mode, mustChangePassword, router, user]);
 
   useEffect(() => {
@@ -54,11 +58,11 @@ export default function LoginPage() {
     };
   }, [mode]);
 
-  const finishAuthenticatedRedirect = async (role: string, mustChange: boolean, csrfToken?: string) => {
+  const finishAuthenticatedRedirect = async (next: PermissionHolder, mustChange: boolean, csrfToken?: string) => {
     redirectingRef.current = true;
     if (csrfToken) setCsrfToken(csrfToken);
     await refreshSession();
-    router.replace(resolvePostLoginPath(role, mustChange));
+    router.replace(resolvePostLoginPath(next, mustChange));
   };
 
   const handleSubmit = async (event: React.FormEvent) => {
@@ -75,7 +79,7 @@ export default function LoginPage() {
       const { data } = await apiFetch<{
         mfaRequired?: boolean;
         mfaChallengeToken?: string;
-        user: { id: string; role: string; displayName: string } | null;
+        user: { id: string; role: string; displayName: string; permissions: string[] | null } | null;
         mustChangePassword: boolean;
         csrfToken: string;
       }>("/api/v1/auth/login", {
@@ -91,13 +95,13 @@ export default function LoginPage() {
       }
 
       if (data.user) {
-        await finishAuthenticatedRedirect(data.user.role, data.mustChangePassword, data.csrfToken);
+        await finishAuthenticatedRedirect(data.user, data.mustChangePassword, data.csrfToken);
       }
     } catch (err) {
       if (err instanceof ApiProblemError) {
         setError(err.message);
       } else {
-        setError("Unable to reach Forge server. Verify the Forge server is running.");
+        setError("Unable to reach the server. Check your connection and try again.");
       }
     } finally {
       setSubmitting(false);
@@ -111,7 +115,7 @@ export default function LoginPage() {
     setSubmitting(true);
     try {
       const { data } = await apiFetch<{
-        user: { id: string; role: string; displayName: string };
+        user: { id: string; role: string; displayName: string; permissions: string[] | null };
         mustChangePassword: boolean;
         csrfToken: string;
       }>("/api/v1/auth/mfa/challenge", {
@@ -122,7 +126,7 @@ export default function LoginPage() {
           recoveryCode: useRecovery ? recoveryCode.trim() : null,
         },
       });
-      await finishAuthenticatedRedirect(data.user.role, data.mustChangePassword, data.csrfToken);
+      await finishAuthenticatedRedirect(data.user, data.mustChangePassword, data.csrfToken);
     } catch (err) {
       setError(err instanceof ApiProblemError ? err.message : "Invalid two-factor authentication code.");
     } finally {
@@ -141,14 +145,18 @@ export default function LoginPage() {
   return (
     <div className="mx-auto w-full max-w-md space-y-5">
       <div className="space-y-1 text-center">
-        <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
-          <Lock className="h-5 w-5" aria-hidden="true" />
-        </div>
+        {brand.logoDataUrl ? (
+          <BrandLogo className="mx-auto mb-3 size-16 rounded-2xl" />
+        ) : (
+          <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-xl border border-[var(--color-accent)]/40 bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
+            <Lock className="h-5 w-5" aria-hidden="true" />
+          </div>
+        )}
         <h1 className="font-display text-2xl font-bold tracking-tight text-[var(--color-text-primary)] sm:text-3xl">
           Sign in
         </h1>
         <p className="text-sm text-[var(--color-text-secondary)]">
-          Authenticate with your Forge staff or member account
+          Sign in to {brand.name} with your staff or student account
         </p>
       </div>
 
@@ -163,7 +171,7 @@ export default function LoginPage() {
           </p>
           <Link
             href="/setup"
-            className="mt-3 inline-flex min-h-11 items-center rounded-lg bg-[var(--color-accent)] px-3.5 py-2 text-xs font-semibold text-[var(--color-accent-ink)]"
+            className="accent-button mt-3 inline-flex min-h-11 items-center rounded-lg px-3.5 py-2 text-xs font-semibold"
           >
             Go to initial setup
           </Link>
@@ -181,7 +189,7 @@ export default function LoginPage() {
               <>
                 <div>
                   <label htmlFor="login-email" className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
-                    Email (required)
+                    Email<RequiredMark />
                   </label>
                   <input
                     id="login-email"
@@ -191,13 +199,13 @@ export default function LoginPage() {
                     placeholder="name@company.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 text-sm"
+                    className="field w-full"
                   />
                 </div>
 
                 <div>
                   <label htmlFor="login-password" className="mb-1.5 block text-xs font-medium text-[var(--color-text-secondary)]">
-                    Password (required)
+                    Password<RequiredMark />
                   </label>
                   <div className="relative">
                     <input
@@ -208,7 +216,7 @@ export default function LoginPage() {
                       placeholder="Enter your password"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
-                      className="min-h-11 w-full rounded-lg border border-[var(--color-border)] py-2 pr-11 pl-3 text-sm"
+                      className="field w-full pr-11"
                     />
                     <button
                       type="button"
@@ -223,17 +231,13 @@ export default function LoginPage() {
               </>
             ) : (
               <p className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3.5 text-xs text-[var(--color-text-secondary)]">
-                Running in local Demo Mode with fictional gym data. No sign-in credentials are required.
+                Running in local Demo Mode with fictional academy data. No sign-in credentials are required.
               </p>
             )}
 
-            {error ? (
-              <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
-                {error}
-              </p>
-            ) : null}
+            <Notice tone="error">{error}</Notice>
 
-            <Button type="submit" allowOffline={mode === "demo"} disabled={submitting} className="w-full">
+            <Button type="submit" allowOffline={mode === "demo"} loading={submitting} className="w-full">
               {submitting ? "Signing in..." : mode === "demo" ? "Open Demo Overview" : "Sign in"}
             </Button>
           </form>
@@ -259,7 +263,7 @@ export default function LoginPage() {
                   value={mfaCode}
                   onChange={(e) => setMfaCode(e.target.value)}
                   placeholder="123456"
-                  className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 font-mono text-sm tracking-widest"
+                  className="field w-full font-mono tracking-widest"
                 />
               </div>
             ) : (
@@ -274,18 +278,14 @@ export default function LoginPage() {
                   value={recoveryCode}
                   onChange={(e) => setRecoveryCode(e.target.value)}
                   placeholder="ABCD-1234"
-                  className="min-h-11 w-full rounded-lg border border-[var(--color-border)] px-3 py-2 font-mono text-sm"
+                  className="field w-full font-mono"
                 />
               </div>
             )}
 
-            {error ? (
-              <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs font-medium text-[var(--color-danger-text)]">
-                {error}
-              </p>
-            ) : null}
+            <Notice tone="error">{error}</Notice>
 
-            <Button type="submit" disabled={submitting} className="w-full">
+            <Button type="submit" loading={submitting} className="w-full">
               {submitting ? "Verifying..." : "Verify & complete sign-in"}
             </Button>
 
@@ -335,7 +335,7 @@ export default function LoginPage() {
                   <span>Password recovery</span>
                 </p>
                 <p>
-                  Contact your gym Owner or Manager to issue a temporary password reset, or reach out to your workspace administrator.
+                  Contact your Super admin or Branch admin to issue a temporary password reset, or reach out to your workspace administrator.
                 </p>
               </div>
             ) : null}

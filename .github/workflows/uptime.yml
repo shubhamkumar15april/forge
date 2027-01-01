@@ -1,0 +1,36 @@
+name: Uptime check
+
+# Calls /api/v1/health every hour. A failure emails the repository admins, and the
+# database query inside the health check keeps Supabase Free from pausing after
+# a week without traffic. Hourly keeps this to about 720 Actions minutes a month.
+on:
+  schedule:
+    - cron: "7 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  health:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    env:
+      FORGE_HEALTH_URL: ${{ vars.FORGE_HEALTH_URL }}
+    steps:
+      - name: Check /api/v1/health
+        run: |
+          if [ -z "$FORGE_HEALTH_URL" ]; then
+            echo "::warning::Set the FORGE_HEALTH_URL repository variable, e.g. https://academy.example.com/api/v1/health"
+            exit 0
+          fi
+          for attempt in 1 2 3; do
+            status=$(curl -s -o /tmp/health.json -w '%{http_code}' --max-time 20 "$FORGE_HEALTH_URL" || true)
+            if [ "$status" = "200" ] && grep -q '"status":"ok"' /tmp/health.json; then
+              echo "Healthy on attempt $attempt"
+              exit 0
+            fi
+            sleep 20
+          done
+          echo "::error::Health check failed with HTTP $status"
+          exit 1

@@ -13,6 +13,8 @@ import { useDemoStore } from "@/demo/demo-store";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { isDemoMode } from "@/lib/data/mode";
 import { diffDaysIso, formatMoneyMinor } from "@/lib/format";
+import { paymentMethodLabel } from "@/lib/payments";
+import { can } from "@/lib/access/permissions";
 
 interface OverviewApiResponse {
   branchId?: string;
@@ -123,7 +125,12 @@ function buildWeeklyAttendance(series: { day: string; count: number }[]): Weekly
 
 function ServerOverviewView() {
   const { authenticated, user, branchId, branches, apiFetch } = useSession();
-  const isOwnerOrManager = user?.role === "owner" || user?.role === "manager";
+  const seesReports = can(user, "reports.view");
+  const seesInvoices = can(user, "billing.view");
+  const seesStudents = can(user, "students.view");
+  const seesClasses = can(user, "classes.view");
+  const seesAudit = can(user, "audit.view");
+  const seesEquipment = can(user, "equipment.view");
   const [overview, setOverview] = useState<OverviewApiResponse | null>(null);
   const [insights, setInsights] = useState<InsightsSummaryApiResponse | null>(null);
   const [renewals, setRenewals] = useState<RenewalMemberItem[]>([]);
@@ -161,34 +168,35 @@ function ServerOverviewView() {
 
     Promise.all([
       apiFetch<OverviewApiResponse>("/api/v1/overview"),
-      isOwnerOrManager
+      seesReports
         ? safeFeed<InsightsSummaryApiResponse | null>(
             "revenue",
             apiFetch<InsightsSummaryApiResponse>("/api/v1/insights/summary?period=30d"),
             null,
           )
         : Promise.resolve({ data: null as InsightsSummaryApiResponse | null }),
-      safeFeed<{ items: RenewalMemberItem[] }>(
-        "renewals",
-        apiFetch<{ items: RenewalMemberItem[] }>("/api/v1/members?renewalDue=true&limit=10"),
-        { items: [] },
-      ),
-      safeFeed<{ items: OpenInvoiceItem[] }>(
-        "invoices",
-        apiFetch<{ items: OpenInvoiceItem[] }>("/api/v1/invoices?status=open&limit=20"),
-        { items: [] },
-      ),
-      safeFeed<{ items: ClassApiItem[] }>(
-        "classes",
-        apiFetch<{ items: ClassApiItem[] }>("/api/v1/classes"),
-        { items: [] },
-      ),
-      safeFeed<{ items: { id: string }[] }>(
-        "plans",
-        apiFetch<{ items: { id: string }[] }>("/api/v1/plans"),
-        { items: [] },
-      ),
-      user?.role === "owner"
+      seesStudents
+        ? safeFeed<{ items: RenewalMemberItem[] }>(
+            "renewals",
+            apiFetch<{ items: RenewalMemberItem[] }>("/api/v1/members?renewalDue=true&limit=10"),
+            { items: [] },
+          )
+        : Promise.resolve({ data: { items: [] as RenewalMemberItem[] } }),
+      seesInvoices
+        ? safeFeed<{ items: OpenInvoiceItem[] }>(
+            "invoices",
+            apiFetch<{ items: OpenInvoiceItem[] }>("/api/v1/invoices?status=open&limit=20"),
+            { items: [] },
+          )
+        : Promise.resolve({ data: { items: [] as OpenInvoiceItem[] } }),
+      seesClasses
+        ? safeFeed<{ items: ClassApiItem[] }>(
+            "classes",
+            apiFetch<{ items: ClassApiItem[] }>("/api/v1/classes"),
+            { items: [] },
+          )
+        : Promise.resolve({ data: { items: [] as ClassApiItem[] } }),
+      seesAudit
         ? safeFeed<{ items: AuditApiItem[] }>(
             "audit",
             apiFetch<{ items: AuditApiItem[] }>("/api/v1/audit?limit=6"),
@@ -196,14 +204,15 @@ function ServerOverviewView() {
           )
         : Promise.resolve({ data: { items: [] as AuditApiItem[] } }),
     ])
-      .then(([ov, ins, ren, inv, cls, pln, aud]) => {
+      .then(([ov, ins, ren, inv, cls, aud]) => {
         if (!active) return;
         setOverview(ov.data);
         setInsights(ins.data);
         setRenewals(ren.data.items);
         setOpenInvoices(inv.data.items.filter((i) => i.outstandingMinor > 0));
         setClasses(cls.data.items.filter((c) => c.status !== "cancelled"));
-        setPlansCount(pln.data.items.length);
+        // The dashboard body already counts active fee plans; no separate plans call.
+        setPlansCount(ov.data.plansCount ?? 0);
         setAuditItems(aud.data.items);
         setError(null);
         setPartialWarning(
@@ -223,7 +232,7 @@ function ServerOverviewView() {
     return () => {
       active = false;
     };
-  }, [apiFetch, authenticated, branchId, isOwnerOrManager, reloadTick, user?.role]);
+  }, [apiFetch, authenticated, branchId, reloadTick, seesAudit, seesClasses, seesInvoices, seesReports, seesStudents]);
 
   const normalizedQuickQuery = quickQuery.trim();
 
@@ -260,7 +269,7 @@ function ServerOverviewView() {
         })
         .catch((err) => {
           if (!active) return;
-          setQuickQueryError(err instanceof ApiProblemError ? err.message : "Unable to search members right now.");
+          setQuickQueryError(err instanceof ApiProblemError ? err.message : "Unable to search students right now.");
         });
     }, 180);
     return () => {
@@ -341,8 +350,8 @@ function ServerOverviewView() {
           {
             id: "att-renewals",
             severity: "warning" as const,
-            title: `${renewalsTotal} membership${renewalsTotal === 1 ? "" : "s"} expiring`,
-            detail: renewals.length > 0 ? renewals.map((r) => r.displayName).slice(0, 2).join(", ") : "Follow up with due members",
+            title: `${renewalsTotal} enrolment${renewalsTotal === 1 ? "" : "s"} expiring`,
+            detail: renewals.length > 0 ? renewals.map((r) => r.displayName).slice(0, 2).join(", ") : "Follow up with due students",
             actionLabel: "Renew",
             href: "/renewals",
           },
@@ -353,7 +362,7 @@ function ServerOverviewView() {
           {
             id: "att-trainer",
             severity: "info" as const,
-            title: `Trainer missing for ${unassignedClasses[0]!.name}`,
+            title: `Instructor missing for ${unassignedClasses[0]!.name}`,
             detail: `${unassignedClasses.length} class${unassignedClasses.length === 1 ? "" : "es"} need assignment`,
             actionLabel: "Assign",
             href: `/classes/${unassignedClasses[0]!.id}`,
@@ -368,7 +377,7 @@ function ServerOverviewView() {
       actionLabel: "Open",
       href: "/leads",
     },
-    ...(isOwnerOrManager
+    ...(seesEquipment
       ? [
           {
             id: "att-maint",
@@ -422,7 +431,7 @@ function ServerOverviewView() {
 
   return (
     <CommandCenterView
-      ownerName={user?.displayName ?? "Owner"}
+      ownerName={user?.displayName ?? "Super admin"}
       branchName={overview?.branchName ?? "Forge Flagship"}
       totalBranches={overview?.totalBranches ?? branches.length}
       dateLabel={overview?.gymDay ?? "Today"}
@@ -430,11 +439,11 @@ function ServerOverviewView() {
       activeMembers={activeMembers}
       activeMembersTrendLabel={activeMembers > 0 ? "Active" : "0%"}
       activeMembersTrendPositive={activeMembers > 0 ? true : null}
-      activeMembersContext="Active & grace memberships"
+      activeMembersContext="Active & grace enrolments"
       checkInsToday={checkInsToday}
       attendanceTrendLabel={checkInsToday > 0 ? "Live" : "0"}
       attendanceTrendPositive={checkInsToday > 0 ? true : null}
-      attendanceContext={overview ? `Gym day ${overview.gymDay}` : "Today's check-ins"}
+      attendanceContext={overview ? `Academy day ${overview.gymDay}` : "Today's check-ins"}
       monthlyRevenueMinor={monthlyRevenueMinor}
       revenueTrendLabel="30d"
       revenueTrendPositive={monthlyRevenueMinor > 0 ? true : null}
@@ -442,7 +451,7 @@ function ServerOverviewView() {
       outstandingMinor={outstandingMinor}
       outstandingTrendLabel={`${openInvoicesTotal} open`}
       outstandingTrendPositive={outstandingMinor === 0 ? true : false}
-      outstandingContext="Pending member invoices"
+      outstandingContext="Pending student invoices"
       renewalsDueCount={renewalsTotal}
       paymentIssuesCount={openInvoicesTotal}
       revenueSeries={revenueSeries}
@@ -569,7 +578,7 @@ function DemoOverviewView() {
     {
       id: "demo-ren",
       severity: renewalsDue.length > 0 ? "warning" : "success",
-      title: `${renewalsDue.length} membership${renewalsDue.length === 1 ? "" : "s"} expiring`,
+      title: `${renewalsDue.length} enrolment${renewalsDue.length === 1 ? "" : "s"} expiring`,
       detail: "Next 14 days",
       actionLabel: "Renew",
       href: "/renewals",
@@ -588,12 +597,12 @@ function DemoOverviewView() {
   const activityFeed: ActivityFeedItem[] = [
     ...state.attendance.slice(0, 3).map((a) => {
       const m = state.members.find((mem) => mem.id === a.memberId);
-      const memberName = m ? `${m.firstName} ${m.lastName}`.trim() : "Member";
+      const memberName = m ? `${m.firstName} ${m.lastName}`.trim() : "Student";
       return {
         id: a.id,
         timeAgo: formatRelativeMinutes(a.checkedInAt, nowMs),
         title: `${memberName} checked in`,
-        detail: `Gym day ${a.gymDay}`,
+        detail: `Academy day ${a.gymDay}`,
         href: m ? `/members/${m.id}` : "/attendance",
       };
     }),
@@ -601,7 +610,7 @@ function DemoOverviewView() {
       id: p.id,
       timeAgo: formatRelativeMinutes(p.receivedAt, nowMs),
       title: `${formatMoneyMinor(p.amountMinor, state.branch.currency)} payment received`,
-      detail: `Method: ${p.method}`,
+      detail: `Method: ${paymentMethodLabel(p.method)}`,
       href: "/billing",
     })),
   ];
@@ -625,7 +634,7 @@ function DemoOverviewView() {
 
   return (
     <CommandCenterView
-      ownerName="Owner"
+      ownerName="Super admin"
       branchName={state.branch.name}
       totalBranches={1}
       dateLabel={today}
@@ -633,11 +642,11 @@ function DemoOverviewView() {
       activeMembers={activeMembers}
       activeMembersTrendLabel="Active"
       activeMembersTrendPositive={true}
-      activeMembersContext={`${state.members.length} total members in directory`}
+      activeMembersContext={`${state.members.length} total students in directory`}
       checkInsToday={checkInsToday}
       attendanceTrendLabel="Today"
       attendanceTrendPositive={checkInsToday > 0 ? true : null}
-      attendanceContext={`Gym day ${today}`}
+      attendanceContext={`Academy day ${today}`}
       monthlyRevenueMinor={monthlyRevenueMinor}
       revenueTrendLabel="Collected"
       revenueTrendPositive={true}
@@ -645,7 +654,7 @@ function DemoOverviewView() {
       outstandingMinor={totalOutstandingMinor}
       outstandingTrendLabel={`${openInvoices.length} open`}
       outstandingTrendPositive={openInvoices.length === 0 ? true : false}
-      outstandingContext="Pending member invoices"
+      outstandingContext="Pending student invoices"
       renewalsDueCount={renewalsDue.length}
       paymentIssuesCount={openInvoices.length}
       revenueSeries={revenueSeries}
@@ -661,7 +670,7 @@ function DemoOverviewView() {
       insightsObservations={[
         {
           title: `${upcomingClasses[0]?.name ?? "Morning classes"} leading today's bookings`,
-          detail: "Track live fill rates and trainer coverage from Today's Schedule.",
+          detail: "Track live fill rates and instructor coverage from Today's Schedule.",
           tone: "positive",
         },
         {

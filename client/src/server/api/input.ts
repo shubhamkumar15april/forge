@@ -163,3 +163,8 @@ export function jsonObjectString(raw: unknown, field: string): string {
   } catch { invalid(`${field} must be a valid JSON object.`); }
   return raw;
 }
+
+export function boolean(value: unknown, field: string): boolean {
+  if (typeof value !== "boolean") invalid(`${field} must be true or false.`);
+  return value;
+}
