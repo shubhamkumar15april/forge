@@ -48,6 +48,7 @@ import { AccountMenu } from "./shell/account-menu";
 import { AuthLayout } from "./shell/auth-layout";
 import { CommandPalette } from "./shell/command-palette";
 import { DesktopSidebar } from "./shell/desktop-sidebar";
+import { KeyboardShortcuts } from "./shell/keyboard-shortcuts";
 import { NavLinks } from "./shell/nav-links";
 import { NotificationMenu } from "./shell/notification-menu";
 import { WorkspaceMenu } from "./shell/workspace-menu";
@@ -67,10 +68,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { brand } = useBrand();
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const [installPrompt, setInstallPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [isStandalone, setIsStandalone] = useState(false);
   const [serverActiveMembers, setServerActiveMembers] = useState<number | null>(null);
   const [serverAlerts, setServerAlerts] = useState({ billing: false, maintenance: false, leads: false });
+  const [alertsSyncedAt, setAlertsSyncedAt] = useState<string | null>(null);
+  const [alertsFailed, setAlertsFailed] = useState(false);
   const [branchSubmitting, setBranchSubmitting] = useState(false);
 
   const {
@@ -134,23 +138,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           maintenance: data.alerts.maintenance,
           leads: data.alerts.leads,
         });
+        setAlertsFailed(false);
+        setAlertsSyncedAt(new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit" }));
       })
-      .catch(() => {});
+      .catch(() => {
+        if (active) setAlertsFailed(true);
+      });
     return () => {
       active = false;
     };
   }, [apiFetch, authenticated, demo, seesDesk]);
-
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
-        e.preventDefault();
-        setSearchOpen((open) => !open);
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -190,6 +187,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isStaff = role === "owner" || role === "manager" || role === "reception";
   const canAddStudent = can(actor, "students.edit");
   const canFindStudents = can(actor, "students.view");
+  const primaryAddLabel = prefs.primaryAddRoute === "/enroll" ? "Enroll Student" : "Add Student";
   const resolvedTagline = prefs.brandTagline.trim() || brand.tagline;
 
   const roleDestinations = useMemo(
@@ -279,6 +277,12 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="flex min-h-screen flex-col text-[var(--color-text-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:border focus:border-[var(--color-accent)] focus:bg-[var(--color-bg-surface)] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-[var(--color-text-primary)] focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       {!online ? (
         <div
           role="alert"
@@ -306,7 +310,15 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       ) : null}
 
       <div className="flex min-h-0 w-full min-w-0 flex-1">
-        <DesktopSidebar pathname={pathname} actor={actor} homeHref={homeHref} online={online} demo={demo} />
+        <DesktopSidebar
+          pathname={pathname}
+          actor={actor}
+          homeHref={homeHref}
+          online={online}
+          demo={demo}
+          alertsSyncedAt={alertsSyncedAt}
+          alertsFailed={alertsFailed}
+        />
 
         <div className="flex min-w-0 flex-1 flex-col pb-20 lg:pb-0">
           {/* Desktop sticky glass header */}
@@ -373,7 +385,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <Button asChild size="sm" className="min-h-10 rounded-xl px-3.5 text-sm">
                   <Link href={prefs.primaryAddRoute}>
                     <Plus className="h-4 w-4" aria-hidden="true" />
-                    <span>Add Student</span>
+                    <span>{primaryAddLabel}</span>
                   </Link>
                 </Button>
               ) : null}
@@ -383,8 +395,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 authenticated={authenticated}
                 accountName={accountName}
                 accountSub={accountSub}
-                branchesCount={branches.length}
-                actor={actor}
+                onOpenShortcuts={() => setShortcutsOpen(true)}
                 onSignOut={logout}
               />
             </div>
@@ -511,7 +522,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                         <Button asChild className="mb-2 w-full">
                           <Link href={prefs.primaryAddRoute} onClick={() => setDrawerOpen(false)}>
                             <Plus className="h-4 w-4" aria-hidden="true" />
-                            <span>Add Student</span>
+                            <span>{primaryAddLabel}</span>
                           </Link>
                         </Button>
                       ) : null}
@@ -556,7 +567,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           {demo ? (
             <div
               role="status"
-              className="no-print flex min-h-8 flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-[var(--color-warning)]/25 bg-[var(--color-warning-bg)] px-4 py-1 text-xs font-medium text-[var(--color-warning-text)] lg:px-6"
+              className="no-print mx-4 mt-2 flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-1 rounded-xl border border-[var(--color-warning)]/30 bg-[var(--color-warning-bg)]/90 px-3.5 py-1.5 text-xs font-medium text-[var(--color-warning-text)] lg:mx-5"
             >
               <span>Demo mode · Fictional sample data (not saved to a live database)</span>
               <div className="flex flex-wrap items-center gap-2">
@@ -585,7 +596,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </div>
           ) : null}
 
-          <main className="@container mx-auto w-full min-w-0 max-w-[1400px] flex-1 p-4 sm:p-6">
+          <main id="main-content" tabIndex={-1} className="@container mx-auto w-full min-w-0 max-w-[1400px] flex-1 p-4 pb-24 outline-none sm:p-6 sm:pb-24">
             {blockProtectedRender ? <PageSkeleton label="workspace" /> : children}
           </main>
         </div>
@@ -596,6 +607,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         onOpenChange={setSearchOpen}
         destinations={roleDestinations}
         canFindStudents={canFindStudents}
+      />
+
+      <KeyboardShortcuts
+        actor={actor}
+        demo={demo}
+        helpOpen={shortcutsOpen}
+        onHelpOpenChange={setShortcutsOpen}
+        onOpenSearch={() => setSearchOpen((prev) => !prev)}
       />
 
       <nav

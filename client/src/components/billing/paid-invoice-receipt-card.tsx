@@ -6,6 +6,7 @@ import { ArrowLeft, CheckCircle2, Printer, Receipt } from "lucide-react";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { TableRegion } from "@/components/ui/table-region";
 import { formatMoneyMinor } from "@/lib/format";
 import { paymentMethodLabel } from "@/lib/payments";
 
@@ -142,16 +143,16 @@ export function PaidInvoiceReceiptCard({
 
       {/* Itemized Invoice Lines */}
       {doc.lines && doc.lines.length > 0 ? (
-        <div className="overflow-x-auto rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/60">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-[var(--color-border)] text-[var(--color-text-secondary)]">
+        <TableRegion label="Paid invoice line items" className="rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/60">
+          <table className="data-table w-full text-left text-xs">
+            <thead>
               <tr>
-                <th className="px-3.5 py-2 font-medium">Description</th>
-                <th className="px-3 py-2 text-right font-medium">Qty</th>
-                <th className="px-3.5 py-2 text-right font-medium">Amount</th>
+                <th className="px-3.5 py-2">Description</th>
+                <th className="px-3 py-2 text-right">Qty</th>
+                <th className="px-3.5 py-2 text-right">Amount</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[var(--color-border)]">
+            <tbody>
               {doc.lines.map((line) => (
                 <tr key={line.id}>
                   <td className="px-3.5 py-2 font-medium text-[var(--color-text-primary)]">
@@ -167,7 +168,7 @@ export function PaidInvoiceReceiptCard({
               ))}
             </tbody>
           </table>
-        </div>
+        </TableRegion>
       ) : null}
 
       {/* Summary Footer */}

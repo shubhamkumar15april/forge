@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import { TableRegion } from "@/components/ui/table-region";
 import { axisTicks } from "@/lib/chart-scale";
 import { cn } from "@/lib/utils";
 
@@ -143,7 +144,7 @@ export function HeatMap({ hours }: { hours: { weekday: number; hour: number; cou
   const shown = hovered ?? busiest;
   return (
     <div className="space-y-2">
-      <div className="relative overflow-x-auto">
+      <TableRegion label="Check-ins heatmap by weekday and hour" className="relative">
         <table className="w-full min-w-[24rem] table-fixed border-separate border-spacing-0.5 text-xs" onPointerLeave={() => setHovered(null)}>
           <caption className="sr-only">Check-ins by weekday and hour</caption>
           <thead><tr><td className="w-9" />{columns.map((hour, i) => <th key={hour} scope="col" className="overflow-visible whitespace-nowrap font-normal text-[var(--color-text-secondary)]">{i % (columns.length > 9 ? 2 : 1) === 0 ? hourName(hour) : <span className="sr-only">{hourName(hour)}</span>}</th>)}</tr></thead>
@@ -165,7 +166,7 @@ export function HeatMap({ hours }: { hours: { weekday: number; hour: number; cou
             ))}
           </tbody>
         </table>
-      </div>
+      </TableRegion>
       <p className="text-xs text-[var(--color-text-secondary)]">{hovered ? "" : "Busiest: "}<b className="text-[var(--color-text-primary)]">{DAYS[shown.weekday - 1]}, {hourName(shown.hour)}</b>, {shown.count} {shown.count === 1 ? "check-in" : "check-ins"}</p>
     </div>
   );

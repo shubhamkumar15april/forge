@@ -22,7 +22,7 @@ export type RoleDraft = Pick<StaffRole, "name" | "description" | "baseRole" | "p
 
 export const BASE_ROLES: readonly OfficeRole[] = ["manager", "reception", "trainer"];
 
-const inputClass = "min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-2 text-sm";
+const inputClass = "field field-sm";
 
 /** The tick boxes of one role. Ticking something also ticks what it cannot work without. */
 export function RoleEditor({ initial, saving, error, onSave, onCancel }: {

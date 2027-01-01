@@ -6,6 +6,7 @@ import { Notice } from "@/components/ui/notice";
 import { SegmentedControl } from "@/components/ui/segmented-control";
 import { SkeletonCards } from "@/components/ui/skeleton";
 import { SummaryCard } from "@/components/ui/summary-card";
+import { TableRegion } from "@/components/ui/table-region";
 import { ColumnChart, HeatMap, LineChart, RankedBars, type Point } from "@/components/analytics/charts";
 import { demoAnalytics } from "@/demo/analytics";
 import { share, type Analytics } from "@/lib/analytics";
@@ -114,30 +115,32 @@ function Report({ data }: { data: Analytics }) {
 
       {data.branches && data.money ? (
         <Panel title="Branches">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[30rem] text-left text-xs">
-              <thead className="text-[var(--color-text-secondary)]"><tr><th className="py-1.5 pr-3 font-medium">Branch</th><th className="py-1.5 pr-3 text-right font-medium">Collected</th><th className="py-1.5 pr-3 text-right font-medium">Spent</th><th className="py-1.5 pr-3 text-right font-medium">Left</th><th className="py-1.5 text-right font-medium">Active students</th></tr></thead>
-              <tbody className="divide-y divide-[var(--color-border)] tabular-nums">
+          <TableRegion label="Branches analytics comparison">
+            <table className="data-table w-full min-w-[30rem] text-left text-xs">
+              <thead><tr><th>Branch</th><th className="text-right">Collected</th><th className="text-right">Spent</th><th className="text-right">Left</th><th className="text-right">Active students</th></tr></thead>
+              <tbody className="tabular-nums">
                 {data.branches.map((x) => (
                   <tr key={x.id}><td className="py-2 pr-3 font-medium">{x.name}</td><td className="py-2 pr-3 text-right">{formatMoneyMinor(x.collected, x.currency)}</td><td className="py-2 pr-3 text-right">{formatMoneyMinor(x.spent, x.currency)}</td><td className="py-2 pr-3 text-right font-semibold">{formatMoneyMinor(x.collected - x.spent, x.currency)}</td><td className="py-2 text-right">{x.active}</td></tr>
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
         </Panel>
       ) : null}
 
       <details className="text-xs">
         <summary className="cursor-pointer font-medium text-[var(--color-accent-text)]">Show the charts as a table</summary>
-        <Card className="mt-2 max-h-96 overflow-auto">
-          <table className="w-full min-w-[34rem] text-left text-xs">
-            <thead className="text-[var(--color-text-secondary)]"><tr><th className="py-1.5 pr-3 font-medium">{data.step === "day" ? "Day" : data.step === "week" ? "Week" : "Month"}</th>{(data.money ? ["Collected", "Spent", "Fees due", "Of those paid"] : []).concat("Active students").map((h) => <th key={h} className="py-1.5 pr-3 text-right font-medium">{h}</th>)}</tr></thead>
-            <tbody className="divide-y divide-[var(--color-border)] tabular-nums">
-              {data.series.map((s) => (
-                <tr key={s.start}><td className="py-1.5 pr-3">{bucketNames(s.start, data.step).detail}</td>{(data.money ? [s.collected, s.spent, s.due, s.duePaid].map(money) : []).concat(String(s.active)).map((v, i) => <td key={i} className="py-1.5 pr-3 text-right">{v}</td>)}</tr>
-              ))}
-            </tbody>
-          </table>
+        <Card className="mt-2 max-h-96 overflow-y-auto">
+          <TableRegion label="Analytics time series data table">
+            <table className="data-table w-full min-w-[34rem] text-left text-xs">
+              <thead><tr><th>{data.step === "day" ? "Day" : data.step === "week" ? "Week" : "Month"}</th>{(data.money ? ["Collected", "Spent", "Fees due", "Of those paid"] : []).concat("Active students").map((h) => <th key={h} className="text-right">{h}</th>)}</tr></thead>
+              <tbody className="tabular-nums">
+                {data.series.map((s) => (
+                  <tr key={s.start}><td className="py-1.5 pr-3">{bucketNames(s.start, data.step).detail}</td>{(data.money ? [s.collected, s.spent, s.due, s.duePaid].map(money) : []).concat(String(s.active)).map((v, i) => <td key={i} className="py-1.5 pr-3 text-right">{v}</td>)}</tr>
+                ))}
+              </tbody>
+            </table>
+          </TableRegion>
         </Card>
       </details>
       <p className="text-xs text-[var(--color-text-secondary)]">Updated every half hour. Payments themselves show up in Billing at once.</p>

@@ -9,10 +9,13 @@ import { BranchVideoOptions } from "@/components/meetings/video-options";
 import type { FieldContext } from "@/components/student-app/fields";
 import { targetsText } from "@/components/student-app/targets-field";
 import { Button } from "@/components/ui/button";
+import { CapacityBar } from "@/components/ui/capacity-bar";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Notice } from "@/components/ui/notice";
 import { SkeletonRows } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { TableRegion } from "@/components/ui/table-region";
 import { useDemoStore } from "@/demo/demo-store";
 import { can } from "@/lib/access/permissions";
 import { useSession } from "@/lib/auth/session-context";
@@ -178,12 +181,12 @@ export default function LivePage() {
             <Button type="button" disabled={busy} onClick={() => void edit(null)}><Plus className="size-4" aria-hidden="true" />Schedule</Button>
           </>
         ) : undefined} />
-      {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
-      {notice ? <p role="status" className="rounded-lg bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">{notice}</p> : null}
+      <Notice tone="error">{error}</Notice>
+      <Notice tone="success">{notice}</Notice>
       {list?.ready && list.ready !== "ready" ? (
-        <p role="status" className="rounded-lg bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning-text)]">
+        <Notice tone="warning">
           {list.ready === "keys" ? "Video is not switched on yet. Add the Cloudflare Realtime keys to the server as described in docs/LIVE_CLASSES.md. You can already schedule and invite." : "Live rooms run on the Cloudflare server only. You can schedule and invite here, but not start a class."}
-        </p>
+        </Notice>
       ) : null}
       <div className="flex flex-wrap gap-2" role="group" aria-label="Part of the page">
         {PARTS.filter((p) => p.key !== "recordings" || can(me, "live.record")).map((p) => (
@@ -254,7 +257,9 @@ function Usage({ bytes, limit, saver }: { bytes: number; limit: number; saver: b
   return (
     <Card>
       <div className="flex flex-wrap justify-between gap-2 text-sm"><b>Free video this month</b><span className="tabular-nums">{gigabytes(bytes)} of {gigabytes(limit)} GB</span></div>
-      <div className="mt-2 h-2 overflow-hidden rounded-full bg-[var(--color-border)]" role="meter" aria-label="Free video used this month" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share)}><div className="h-full rounded-full bg-[var(--color-accent)]" style={{ width: `${share}%` }} /></div>
+      <div className="mt-2" role="meter" aria-label="Free video used this month" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share)}>
+        <CapacityBar booked={bytes} capacity={limit} className="h-2" />
+      </div>
       <p className="mt-2 text-xs text-[var(--color-text-secondary)]">All branches together. About {Math.max(0, Math.round((limit - bytes) / ((saver ? standard.saverGb : standard.gb) * 1e9))).toLocaleString("en-IN")} student hours are left at standard quality. One to one calls that connect directly use none of it. New classes stop at the limit, so Cloudflare never sends a bill.</p>
     </Card>
   );
@@ -266,14 +271,14 @@ function Report({ report, zone, onClose }: { report: MeetingReport; zone: string
     <Card className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3"><div><CardTitle>{report.title}</CardTitle><p className="text-xs text-[var(--color-text-secondary)]">{when(report, zone)}</p></div><Button type="button" size="sm" variant="secondary" onClick={onClose}>Back</Button></div>
       {report.attendance.length ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead><tr className="text-xs text-[var(--color-text-secondary)]"><th scope="col" className="py-2 pr-4 font-semibold">Name</th><th scope="col" className="py-2 pr-4 font-semibold">Joined</th><th scope="col" className="py-2 pr-4 font-semibold">Left</th><th scope="col" className="py-2 font-semibold">Time in class</th></tr></thead>
-            <tbody className="divide-y divide-[var(--color-border)]">
-              {report.attendance.map((a) => <tr key={`${a.memberId}${a.name}${a.joinedAt}`}><td className="py-2 pr-4">{a.name}{a.memberId ? "" : " (staff)"}</td><td className="py-2 pr-4 tabular-nums">{time(a.joinedAt)}</td><td className="py-2 pr-4 tabular-nums">{time(a.leftAt)}</td><td className="py-2 tabular-nums">{plural(Math.max(1, Math.round(a.seconds / 60)), "minute")}</td></tr>)}
+        <TableRegion label="Live class attendance report">
+          <table className="data-table w-full text-left text-sm">
+            <thead><tr><th scope="col">Name</th><th scope="col">Joined</th><th scope="col">Left</th><th scope="col">Time in class</th></tr></thead>
+            <tbody>
+              {report.attendance.map((a) => <tr key={`${a.memberId}${a.name}${a.joinedAt}`} className="stack-row"><td className="cell-primary">{a.name}{a.memberId ? "" : " (staff)"}</td><td data-label="Joined" className="tabular-nums">{time(a.joinedAt)}</td><td data-label="Left" className="tabular-nums">{time(a.leftAt)}</td><td data-label="Time in class" className="tabular-nums">{plural(Math.max(1, Math.round(a.seconds / 60)), "minute")}</td></tr>)}
             </tbody>
           </table>
-        </div>
+        </TableRegion>
       ) : <p className="text-sm">Nobody joined this class.</p>}
       {report.missed.length ? <p className="text-sm"><b>Invited but did not come:</b> {report.missed.map((m) => m.name).join(", ")}</p> : null}
     </Card>

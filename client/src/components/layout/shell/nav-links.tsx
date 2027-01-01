@@ -24,7 +24,9 @@ function linkStyle(active: boolean, collapsed: boolean): string {
     LINK_BASE,
     collapsed ? "justify-center px-0" : "gap-2.5 px-2.5",
     active
-      ? "bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent-text)]"
+      ? collapsed
+        ? "bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent-text)]"
+        : "bg-[var(--color-accent-soft)] font-semibold text-[var(--color-accent-text)] before:absolute before:top-1.5 before:bottom-1.5 before:left-0 before:w-[3px] before:rounded-full before:bg-[var(--color-accent)]"
       : "text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-hover)]/70 hover:text-[var(--color-text-primary)]",
   );
 }
@@ -127,7 +129,7 @@ export function NavLinks({
                 <div className="mx-2 my-2 border-t border-[var(--color-border)]/70" aria-hidden="true" />
               ) : null
             ) : (
-              <p className="mb-1 px-2.5 text-xs font-medium text-[var(--color-text-secondary)]">{section.heading}</p>
+              <p className="mb-1 px-2.5 text-xs font-semibold tracking-wide text-[var(--color-text-secondary)]/85">{section.heading}</p>
             )}
             <ul className="space-y-0.5">{entries.map((entry) => renderArea(entry))}</ul>
           </div>

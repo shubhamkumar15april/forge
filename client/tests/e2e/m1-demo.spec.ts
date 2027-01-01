@@ -31,18 +31,19 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     const mode = page.getByLabel("Color mode", { exact: true });
     const transparency = page.getByRole("slider", { name: "Glass transparency" });
     const root = page.locator("html");
-    const preview = page.locator("figure").filter({ hasText: "Live preview" }).locator(".glass-panel");
+    const preview = page.locator("figure").filter({ hasText: "Live preview" }).locator(".glass-navigation");
+    const previewPanel = page.locator("figure").filter({ hasText: "Live preview" }).locator(".glass-panel");
 
     await mode.selectOption("light");
     await expect(root).toHaveClass("light");
-    await expect(preview).toHaveCSS("backdrop-filter", "blur(20px) saturate(1.35)");
+    await expect(preview).toHaveCSS("backdrop-filter", "blur(24px) saturate(1.8)");
     await page.getByText("Background & glass", { exact: true }).click();
     const background = page.getByLabel("Page background", { exact: true });
     await background.fill("#E0F2FE");
     await background.press("Enter");
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(224, 242, 254)");
     await transparency.fill("0");
-    await expect.poll(() => preview.evaluate((node) => {
+    await expect.poll(() => previewPanel.evaluate((node) => {
       const canvas = document.createElement("canvas");
       const ctx = canvas.getContext("2d")!;
       ctx.fillStyle = getComputedStyle(node).backgroundColor;
@@ -52,7 +53,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
 
     await mode.selectOption("dark");
     await expect(root).toHaveClass("dark");
-    await expect(transparency).toHaveValue("56");
+    await expect(transparency).toHaveValue("45");
     await expect(background).not.toHaveValue("#E0F2FE");
     await background.fill("#151B29");
     await background.press("Enter");
@@ -66,7 +67,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await expect(transparency).toHaveValue("0");
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(224, 242, 254)");
     await page.getByRole("button", { name: "Reset light customizations" }).click();
-    await expect(transparency).toHaveValue("56");
+    await expect(transparency).toHaveValue("45");
     await expect(page.locator("body")).not.toHaveCSS("background-color", "rgb(224, 242, 254)");
     await mode.selectOption("dark");
     await expect(page.locator("body")).toHaveCSS("background-color", "rgb(21, 27, 41)");
@@ -77,7 +78,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await expect(transparency).toHaveValue("0");
     await expect(preview).toHaveCSS("backdrop-filter", "none");
     await transparency.fill("70");
-    await expect(preview).toHaveCSS("backdrop-filter", "blur(20px) saturate(1.35)");
+    await expect(preview).toHaveCSS("backdrop-filter", "blur(24px) saturate(1.8)");
   });
 
   test("AC-043: Browser refresh reloads cleanly on every implemented M1 route", async ({ page }) => {
@@ -116,7 +117,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
   test("AC-046: Unknown route opens 404 page with links to Overview/Portal", async ({ page }) => {
     await page.goto("/this-route-does-not-exist");
     await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
-    await expect(page.getByRole("main").getByRole("link", { name: "Overview" }).first()).toBeVisible();
+    await expect(page.getByRole("main").getByRole("link", { name: /Studio Desk|Overview/i }).first()).toBeVisible();
     await expect(page.getByRole("main").getByRole("link", { name: "Portal" })).toBeVisible();
   });
 
@@ -164,7 +165,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     });
 
     await page.goto("/overview");
-    await expect(page.getByText("Demo — fictional data. Nothing here is saved to a real system.")).toBeVisible();
+    await expect(page.getByText("Demo mode · Fictional sample data (not saved to a live database)")).toBeVisible();
 
     // 1. Add a student on one page, then take the fee later
     await page.goto("/enroll");
@@ -175,7 +176,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await page.getByLabel(/^Gender/).selectOption("female");
     await page.getByLabel(/^Status/).selectOption("unmarried");
     await page.getByLabel(/^Batch/).selectOption({ label: "Kathak Juniors" });
-    await page.getByLabel(/^Membership \*/).selectOption({ index: 1 });
+    await page.getByRole("combobox", { name: "Membership" }).selectOption({ index: 1 });
     const instructor = page.getByLabel(/^Instructor/);
     await instructor.selectOption({ index: 1 });
     await page.getByRole("button", { name: "Create student" }).click();
@@ -193,6 +194,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
 
     // 3. Record manual payment
     await page.goto("/billing");
+    await page.getByRole("button", { name: "Record payment" }).first().click();
     await page.getByLabel("Paid by").selectOption("cash");
     await page.getByLabel("Taken by").selectOption({ label: "Asha Rao" });
     await page.getByRole("button", { name: "Record" }).click();
@@ -203,9 +205,9 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
 
   test("Online classes support Google Meet and Zoom links in Demo mode", async ({ page }) => {
     await page.goto("/classes/new");
-    await page.getByLabel("Class name (required)").fill("Live Stretch via Meet");
+    await page.getByLabel(/^Class name/).fill("Live Stretch via Meet");
     await page.getByLabel("Class format").selectOption("google_meet");
-    await page.getByLabel("Meeting link (required)").fill("https://meet.google.com/for-geui-tst");
+    await page.getByLabel(/^Meeting link/).fill("https://meet.google.com/for-geui-tst");
     await page.getByRole("button", { name: "Save class" }).click();
 
     await expect(page).toHaveURL(/\/classes\/cls_/);
@@ -285,13 +287,21 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await page.getByRole("button", { name: "Reset section" }).click();
     await page.getByRole("button", { name: "Done" }).click();
 
-    // Unified Settings Hub rail & Pin sidebar module + top-right Account/Settings dropdown
+    // Account menu stays focused (theme + shortcuts); Settings has one entry (the topbar gear icon).
     await page.getByRole("button", { name: "Account menu" }).click();
     await expect(page.getByRole("group", { name: "Color theme" })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Branch & Policies/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Locations & Branches/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /Studio Desk Layout/ })).toBeVisible();
-    await page.getByRole("link", { name: /Appearance & Menu/ }).click();
+    await expect(page.getByRole("menuitem", { name: /Keyboard shortcuts/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /Branch & policies/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Locations & branches/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /Studio Desk layout/i })).toHaveCount(0);
+    await expect(page.getByRole("menu").getByRole("link", { name: /^Settings$/i })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: /^Settings$/i })).toHaveCount(1);
+    await page.keyboard.press("Escape");
+
+    // Open Settings Hub via the single topbar gear icon
+    await page.getByRole("link", { name: "Settings" }).click();
+    await expect(page).toHaveURL(/\/settings$/);
+    await page.getByRole("link", { name: /Appearance & Menu/i }).first().click();
     await expect(page).toHaveURL(/\/settings\/appearance$/);
     await expect(page.getByRole("heading", { name: /Settings/ })).toBeVisible();
     await expect(page.getByLabel("Filter settings")).toBeVisible();
@@ -303,10 +313,6 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await expect(page.getByRole("button", { name: "Expand sidebar" })).toBeVisible();
     await page.getByRole("button", { name: "Expand sidebar" }).click();
     await expect(page.getByRole("button", { name: "Collapse sidebar" })).toBeVisible();
-
-    await page.getByRole("button", { name: "Collapse settings menu" }).click();
-    await expect(page.getByRole("button", { name: "Expand settings menu" })).toBeVisible();
-    await page.getByRole("button", { name: "Expand settings menu" }).click();
 
     await page.getByRole("button", { name: "Pin" }).first().click();
     await expect(page.getByText("Pinned", { exact: true }).first()).toBeVisible();
@@ -330,6 +336,7 @@ test.describe("Milestone M1 Demo Acceptance Tests", () => {
     await page.getByLabel("Plan name").fill("Light week");
     await page.getByLabel("Breakfast, line 1", { exact: true }).fill("Idli and sambar");
     await expect(phone.getByText("Idli and sambar")).toBeVisible();
+    await page.getByRole("button", { name: "Close", exact: true }).click();
 
     await page.getByRole("button", { name: /^Requests/ }).click();
     await page.getByRole("button", { name: "Pause Studio practice" }).click();

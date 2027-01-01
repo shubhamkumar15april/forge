@@ -1,6 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Card, CardTitle } from "@/components/ui/card";
+import { TableRegion } from "@/components/ui/table-region";
 import { formatMoneyMinor } from "@/lib/format";
 import type { StaffNotification } from "@/lib/notifications";
 import { paymentMethodLabel } from "@/lib/payments";
@@ -64,10 +65,10 @@ export function DailySummaryView({ item }: { item: StaffNotification }) {
       {d.payments.length ? (
         <section>
           <h3 className="mb-1 text-xs font-semibold">Every payment{d.paymentCount > d.payments.length ? ` (latest ${d.payments.length} of ${d.paymentCount})` : ""}</h3>
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[34rem] text-left text-xs">
-              <thead className="text-[var(--color-text-secondary)]"><tr><th className="py-1.5 pr-3 font-medium">Time</th><th className="py-1.5 pr-3 font-medium">Student</th><th className="py-1.5 pr-3 font-medium">Paid by</th><th className="py-1.5 pr-3 font-medium">Taken by</th><th className="py-1.5 pr-3 font-medium">Note</th><th className="py-1.5 text-right font-medium">Amount</th></tr></thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
+          <TableRegion label="Daily payments summary">
+            <table className="data-table w-full min-w-[34rem] text-left text-xs">
+              <thead><tr><th>Time</th><th>Student</th><th>Paid by</th><th>Taken by</th><th>Note</th><th className="text-right">Amount</th></tr></thead>
+              <tbody>
                 {d.payments.map((p) => (
                   <tr key={p.id}>
                     <td className="whitespace-nowrap py-1.5 pr-3">{new Date(p.at).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" })}</td>
@@ -80,7 +81,7 @@ export function DailySummaryView({ item }: { item: StaffNotification }) {
                 ))}
               </tbody>
             </table>
-          </div>
+          </TableRegion>
         </section>
       ) : null}
     </Card>

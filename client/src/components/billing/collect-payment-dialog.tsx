@@ -6,6 +6,8 @@ import * as Dialog from "@radix-ui/react-dialog";
 import { CheckCircle2, Plus, Trash2 } from "lucide-react";
 import qrcode from "qrcode-generator";
 import { Button } from "@/components/ui/button";
+import { MoneyInput } from "@/components/ui/money-input";
+import { Notice } from "@/components/ui/notice";
 import { inputClass, labelClass, mutedClass } from "@/components/batches/shared";
 import { ShareLink } from "@/components/billing/share-link";
 import { DEMO_COLLECTORS } from "@/demo/collectors";
@@ -250,9 +252,9 @@ export function CollectPaymentDialog({ student, invoice, login, loginNote, onDon
                     </>
                   ) : linkProblem ? null : <p className={mutedClass}>Making the payment link…</p>}
                   {linkProblem ? (
-                    <p role="alert" className="text-xs text-[var(--color-danger-text)]">
+                    <Notice tone="error">
                       {linkProblem.text} {linkProblem.off ? <Link href="/settings/integrations" className="font-semibold underline">Open settings</Link> : null}
-                    </p>
+                    </Notice>
                   ) : null}
                 </div>
               ) : (
@@ -266,7 +268,12 @@ export function CollectPaymentDialog({ student, invoice, login, loginNote, onDon
                         </select>
                       </label>
                       <label><span className={labelClass}>Amount</span>
-                        <input type="number" inputMode="decimal" min={0} step="0.01" value={row.amount} onChange={(e) => change(row.key, { amount: e.target.value })} className={inputClass} />
+                        <MoneyInput
+                          value={row.amount}
+                          symbol={invoice.currency === "INR" ? "₹" : ""}
+                          onValueChange={(amount) => change(row.key, { amount })}
+                          className={inputClass}
+                        />
                       </label>
                       <button type="button" aria-label={`Remove payment ${index + 1}`} disabled={rows.length === 1} onClick={() => setRows(rows.filter((r) => r.key !== row.key))}
                         className="flex size-11 items-center justify-center rounded-lg border border-[var(--color-border)] disabled:opacity-40">
@@ -288,7 +295,7 @@ export function CollectPaymentDialog({ student, invoice, login, loginNote, onDon
                       {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
                     </select>
                   </label>
-                  {problem ? <p role="alert" className="text-xs text-[var(--color-danger-text)]">{problem}</p> : null}
+                  <Notice tone="error">{problem}</Notice>
                   <Button type="submit" loading={saving} className="w-full">Save {money(entered)}</Button>
                 </form>
               )}

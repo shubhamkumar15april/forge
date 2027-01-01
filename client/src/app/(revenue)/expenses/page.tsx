@@ -10,6 +10,7 @@ import { NoMatches } from "@/components/ui/empty-state";
 import { FilterBar, FilterSelect, SearchField } from "@/components/ui/filter-bar";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { ListFooter } from "@/components/ui/list-footer";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Notice } from "@/components/ui/notice";
 import { RequiredMark } from "@/components/ui/required-mark";
 import { SkeletonRows } from "@/components/ui/skeleton";
@@ -378,15 +379,12 @@ export default function ExpensesPage() {
             <label htmlFor="exp-amt" className="mb-1 block text-xs font-medium">
               Amount ({currency}) <RequiredMark />
             </label>
-            <input
+            <MoneyInput
               id="exp-amt"
-              type="number"
-              min="0.01"
-              step="0.01"
               required
+              symbol={currency === "INR" ? "₹" : ""}
               value={amountMajor}
-              onChange={(e) => setAmountMajor(e.target.value)}
-              className="field tabular-nums"
+              onValueChange={setAmountMajor}
             />
           </div>
           <div>

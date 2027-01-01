@@ -13,12 +13,13 @@ import {
   RefreshCw,
   Search,
   ShieldAlert,
-  UserCheck,
 } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { FlowStepper } from "@/components/ui/flow-stepper";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
 import { StatusBadge } from "@/components/ui/status-badge";
 import {
   PaidInvoiceReceiptCard,
@@ -572,19 +573,14 @@ export function MemberEnrollReceiptPanel({
 
       {/* STEP 1: ENROLL MEMBER & SELECT PLAN */}
       {step === "enroll" && mode === "existing" ? (
-        <div className="no-print grid gap-5 xl:grid-cols-12">
-          <Card className="space-y-4 xl:col-span-8">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
-                  <UserCheck className="h-4 w-4" aria-hidden="true" />
-                </span>
-                <div>
-                  <CardTitle>Step 1 · Enrol Student &amp; Plan</CardTitle>
-                  <p className="text-xs text-[var(--color-text-secondary)]">
-                    Creates enrolment and unlocks instant Pay Now checkout to generate a paid invoice.
-                  </p>
-                </div>
+        <div className="no-print grid items-start gap-6 @4xl:grid-cols-[minmax(0,1fr)_20rem]">
+          <Card className="@container min-w-0 space-y-4">
+            <div className="flex min-h-9 flex-wrap items-center justify-between gap-2">
+              <div>
+                <CardTitle>Enrol student &amp; plan</CardTitle>
+                <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                  Creates enrolment and unlocks instant Pay Now checkout to generate a paid invoice.
+                </p>
               </div>
               <Button type="button" size="sm" variant="secondary" onClick={() => setMode("new")}>
                 New student
@@ -640,16 +636,17 @@ export function MemberEnrollReceiptPanel({
                   ) : null}
                 </div>
 
-              <div className="grid gap-3 sm:grid-cols-3">
+              <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">
                 <div>
                   <label htmlFor="hub-enroll-plan" className="mb-1 block text-xs font-medium">
-                    Fee plan (required)
+                    Fee plan
+                    <RequiredMark />
                   </label>
                   <select
                     id="hub-enroll-plan"
                     value={effectivePlanVersionId}
                     onChange={(e) => setPlanVersionId(e.target.value)}
-                    className="field field-sm w-full"
+                    className="field w-full"
                   >
                     {(demo ? demoPlans.length === 0 : serverPlans.length === 0) ? (
                       <option value="">No active plans available</option>
@@ -683,7 +680,7 @@ export function MemberEnrollReceiptPanel({
                     type="date"
                     value={effectiveStartDate}
                     onChange={(e) => setStartDate(e.target.value)}
-                    className="field field-sm w-full"
+                    className="field w-full"
                   />
                 </div>
                 <div>
@@ -694,7 +691,7 @@ export function MemberEnrollReceiptPanel({
                     id="hub-enroll-trainer"
                     value={trainerId}
                     onChange={(e) => setTrainerId(e.target.value)}
-                    className="field field-sm w-full"
+                    className="field w-full"
                   >
                     <option value="">Unassigned</option>
                     {(demo ? demoState.trainers.filter((t) => t.status === "active") : serverTrainers).map((t) => (
@@ -707,8 +704,8 @@ export function MemberEnrollReceiptPanel({
               </div>
 
               {!demo && catalogLoaded && serverPlans.length === 0 ? (
-                <div className="rounded-xl border border-[var(--color-warning)]/50 bg-[var(--color-warning)]/10 p-3 text-xs">
-                  <p className="font-semibold text-[var(--color-text-primary)]">
+                <Notice tone="warning" className="text-xs">
+                  <p className="font-semibold">
                     No active fee plans found in this branch
                   </p>
                   <p className="mt-1 text-[var(--color-text-secondary)]">
@@ -720,43 +717,54 @@ export function MemberEnrollReceiptPanel({
                   >
                     Create your first plan
                   </Link>
-                </div>
+                </Notice>
               ) : null}
 
-              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--color-border)] pt-3">
-                <Button type="submit" disabled={busy || !effectivePlanVersionId}>
-                  {busy ? "Enrolling..." : "Confirm Enrolment"}
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-[var(--color-border)] pt-4">
+                {onBack ? (
+                  <Button type="button" variant="ghost" allowOffline onClick={onBack}>
+                    Cancel
+                  </Button>
+                ) : null}
+                <Button type="submit" loading={busy} disabled={!effectivePlanVersionId}>
+                  Confirm Enrolment
                 </Button>
               </div>
             </form>
           </Card>
 
-          <Card className="space-y-3 xl:col-span-4">
-            <CardTitle className="text-sm">Live Enrolment Summary</CardTitle>
-            <dl className="space-y-2 text-xs">
-              <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-2">
-                <dt className="text-[var(--color-text-secondary)]">Plan selected</dt>
-                <dd className="font-semibold text-[var(--color-text-primary)]">
+          <Card role="region" aria-labelledby="hub-enroll-summary" className="min-w-0">
+            <CardTitle id="hub-enroll-summary" className="text-sm">Summary</CardTitle>
+            <dl className="mt-2 text-[13px]">
+              <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] py-2">
+                <dt className="text-[var(--color-text-secondary)]">Student</dt>
+                <dd className="text-right font-medium text-[var(--color-text-primary)]">
+                  {effectiveMemberMeta?.displayName ?? "—"}
+                </dd>
+              </div>
+              <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] py-2">
+                <dt className="text-[var(--color-text-secondary)]">Plan</dt>
+                <dd className="text-right font-medium text-[var(--color-text-primary)]">
                   {activePlan?.name ?? "None"}
                 </dd>
               </div>
-              <div className="flex items-center justify-between border-b border-[var(--color-border)] pb-2">
+              <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] py-2">
                 <dt className="text-[var(--color-text-secondary)]">Coverage</dt>
-                <dd className="tabular-nums font-medium text-[var(--color-text-primary)]">
+                <dd className="text-right font-medium text-[var(--color-text-primary)] tabular-nums">
                   {effectiveStartDate} – {previewEndDate}
                 </dd>
               </div>
-              <div className="flex items-center justify-between">
-                <dt className="text-[var(--color-text-secondary)]">Payable total</dt>
-                <dd className="tabular-nums text-sm font-bold text-[var(--color-accent-text)]">
+              <div className="flex items-start justify-between gap-3 py-2">
+                <dt className="text-[var(--color-text-secondary)]">Total</dt>
+                <dd className="text-right text-base font-semibold text-[var(--color-text-primary)] tabular-nums">
                   {activePlanVersion
                     ? formatMoneyMinor(activePlanVersion.priceMinor, activePlanVersion.currency)
                     : "—"}
                 </dd>
               </div>
             </dl>
-            <p className="rounded-lg bg-[var(--color-bg-subtle)] p-2.5 text-xs text-[var(--color-text-secondary)]">
-              After confirming enrolment, use <strong>Pay now</strong> to collect payment and automatically generate the paid invoice &amp; printable receipt.
+            <p className="mt-2 text-xs text-[var(--color-text-secondary)]">
+              After confirming enrolment, use <strong>Pay now</strong> to collect payment and generate the paid invoice &amp; printable receipt.
             </p>
           </Card>
         </div>
@@ -877,15 +885,13 @@ export function MemberEnrollReceiptPanel({
                   <label htmlFor="hub-pay-amount" className="mb-1 block text-xs font-medium">
                     Amount received ({currency})
                   </label>
-                  <input
+                  <MoneyInput
                     id="hub-pay-amount"
-                    type="number"
-                    step="0.01"
-                    min="0.01"
                     required
+                    symbol={currency === "INR" ? "₹" : ""}
                     value={collectMajor}
-                    onChange={(e) => setCollectMajor(e.target.value)}
-                    className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm tabular-nums"
+                    onValueChange={setCollectMajor}
+                    className="field-sm"
                   />
                 </div>
                 <PaymentDetailsFields idPrefix="hub-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-2" />
@@ -1110,16 +1116,8 @@ export function MemberAttendancePanel({
           }}
         />
 
-        {error ? (
-          <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">
-            {error}
-          </p>
-        ) : null}
-        {feedback ? (
-          <p role="status" className="rounded-lg border border-[var(--color-success)]/35 bg-[var(--color-success-bg)] p-2.5 text-xs font-medium text-[var(--color-success-text)]">
-            {feedback}
-          </p>
-        ) : null}
+        <Notice tone="error">{error}</Notice>
+        <Notice tone="success">{feedback}</Notice>
 
         {selectedProfile ? (
           <div className="space-y-3 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-4">
@@ -1166,7 +1164,7 @@ export function MemberAttendancePanel({
                     placeholder="Reason (e.g. trial day, payment promised today)..."
                     value={overrideReason}
                     onChange={(e) => setOverrideReason(e.target.value)}
-                    className="min-h-10 min-w-0 flex-1 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm"
+                    className="field field-sm flex-1"
                   />
                   <Button type="button" variant="secondary" disabled={busy} onClick={() => void submitCheckIn(true)}>
                     Admit with override
@@ -1403,14 +1401,14 @@ export function MemberRenewalsPanel({
             placeholder="Search student or code..."
             value={query}
             onChange={(e) => setQuery(e.target.value)}
-            className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] py-1.5 pr-3 pl-9 text-sm"
+            className="field field-sm pl-9"
           />
         </div>
         <select
           aria-label="Renewal window"
           value={windowDays}
           onChange={(e) => setWindowDays(Number(e.target.value))}
-          className="min-h-10 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm"
+          className="field field-sm w-auto"
         >
           <option value={7}>±7 days</option>
           <option value={14}>±14 days</option>
@@ -1421,7 +1419,7 @@ export function MemberRenewalsPanel({
             aria-label="Default quick renew plan"
             value={effectivePlanVer}
             onChange={(e) => setSelectedPlanVersionId(e.target.value)}
-            className="min-h-10 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 text-sm"
+            className="field field-sm w-auto"
           >
             {activePlans.map((p) => {
               const v = p.versions.at(-1);

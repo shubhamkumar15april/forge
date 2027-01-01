@@ -308,6 +308,7 @@ export default function InventoryPage() {
                   {showReorderAt ? <th className="text-right">Reorder At</th> : null}
                   {showUnitCost ? <th className="text-right">Unit Cost</th> : null}
                   {showStatus ? <th>Status</th> : null}
+                  {canManage ? <th className="text-right">Actions</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -336,6 +337,22 @@ export default function InventoryPage() {
                           tone={i.status === "ok" ? "active" : i.status === "low" ? "warning" : "danger"}
                           label={i.status.replace(/^./, (c) => c.toUpperCase())}
                         />
+                      </td>
+                    ) : null}
+                    {canManage ? (
+                      <td data-label="Actions" className={`${cellPad} sm:text-right`}>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="secondary"
+                          onClick={() => {
+                            setSelectedId(i.id);
+                            setMovSheetError(null);
+                            setMovSheetOpen(true);
+                          }}
+                        >
+                          Adjust
+                        </Button>
                       </td>
                     ) : null}
                   </tr>

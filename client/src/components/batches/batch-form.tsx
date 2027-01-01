@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Notice } from "@/components/ui/notice";
 import { PickOrType } from "@/components/ui/pick-or-type";
 import { WholeNumberInput } from "@/components/ui/whole-number-input";
@@ -312,7 +313,13 @@ export function BatchForm({ batch, styles, levels, batches, trainers, fees, curr
               {fee === NEW ? (
                 <div className="grid grid-cols-2 gap-3">
                   <label><span className={labelClass}>Amount ({currency})</span>
-                    <input autoFocus type="number" inputMode="decimal" min={1} step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={inputClass} />
+                    <MoneyInput
+                      autoFocus
+                      value={amount}
+                      symbol={currency === "INR" ? "₹" : ""}
+                      onValueChange={setAmount}
+                      className={inputClass}
+                    />
                   </label>
                   <div><label htmlFor="batch-fee-days" className={labelClass}>Charged</label>
                     <select id="batch-fee-days" value={days} onChange={(e) => setDays(Number(e.target.value))} className={inputClass}>

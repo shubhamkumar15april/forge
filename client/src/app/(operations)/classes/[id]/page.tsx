@@ -260,7 +260,7 @@ function ClassDeliveryCard({
 }
 
 function ServerClassDetailView({ id }: { id: string }) {
-  const { user, authenticated, apiFetch } = useSession();
+  const { user, authenticated, branchTimeZone, apiFetch } = useSession();
   const isDesk = can(user, "classes.manage");
   const [cls, setCls] = useState<ServerClassDetail | null>(null);
   const [etag, setEtag] = useState<string | null>(null);
@@ -270,6 +270,7 @@ function ServerClassDetailView({ id }: { id: string }) {
   const [toast, setToast] = useState<string | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancelBookingTarget, setCancelBookingTarget] = useState<{ id: string; label: string } | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -393,11 +394,21 @@ function ServerClassDetailView({ id }: { id: string }) {
     }
   };
 
+  const zone = branchTimeZone || "Asia/Kolkata";
+  const formattedStart = new Date(cls.startsAt).toLocaleString("en-IN", {
+    timeZone: zone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={cls.name}
-        subtitle={`${new Date(cls.startsAt).toLocaleString()} · Capacity ${booked.length}/${cls.capacity}`}
+        subtitle={`${formattedStart} · Capacity ${booked.length}/${cls.capacity}`}
         backHref="/classes"
         backLabel="Classes"
         status={
@@ -469,10 +480,11 @@ function ServerClassDetailView({ id }: { id: string }) {
                   {isDesk ? (
                     <button
                       type="button"
-                      onClick={() => void handleCancelBooking(b.id)}
+                      aria-label={`Cancel booking for ${b.memberName ?? b.memberId}`}
+                      onClick={() => setCancelBookingTarget({ id: b.id, label: b.memberName ?? b.memberId })}
                       className="text-xs font-medium text-[var(--color-danger-text)] hover:underline"
                     >
-                      Cancel
+                      Remove
                     </button>
                   ) : null}
                 </li>
@@ -524,6 +536,22 @@ function ServerClassDetailView({ id }: { id: string }) {
         confirmLabel="Cancel class"
         onConfirm={() => void handleCancelClass()}
       />
+      <ConfirmDialog
+        open={Boolean(cancelBookingTarget)}
+        onOpenChange={(open) => {
+          if (!open) setCancelBookingTarget(null);
+        }}
+        title="Remove student from class?"
+        description={cancelBookingTarget ? `Remove ${cancelBookingTarget.label} from ${cls.name}?` : ""}
+        consequence="Their seat is freed and the next waitlisted student is promoted."
+        confirmLabel="Remove booking"
+        onConfirm={() => {
+          if (!cancelBookingTarget) return;
+          const bookingId = cancelBookingTarget.id;
+          setCancelBookingTarget(null);
+          void handleCancelBooking(bookingId);
+        }}
+      />
     </div>
   );
 }
@@ -536,6 +564,7 @@ function DemoClassDetailView({ id }: { id: string }) {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [cancelConfirmOpen, setCancelConfirmOpen] = useState(false);
+  const [cancelBookingTarget, setCancelBookingTarget] = useState<{ id: string; label: string } | null>(null);
 
   const cls = state.classes.find((c) => c.id === id);
   if (!cls) {
@@ -552,11 +581,21 @@ function DemoClassDetailView({ id }: { id: string }) {
   const waitlisted = classBookings.filter((b) => b.status === "waitlisted").sort((a, b) => (a.waitlistSeq ?? 0) - (b.waitlistSeq ?? 0));
   const skipped = classBookings.filter((b) => b.status === "skipped");
 
+  const zone = state.branch.timeZone || "Asia/Kolkata";
+  const formattedStart = new Date(cls.startsAt).toLocaleString("en-IN", {
+    timeZone: zone,
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  });
+
   return (
     <div className="space-y-6">
       <PageHeader
         title={cls.name}
-        subtitle={`Instructor: ${trainer?.name ?? "Unassigned"} · ${new Date(cls.startsAt).toLocaleString()} · Capacity ${booked.length}/${cls.capacity}`}
+        subtitle={`Instructor: ${trainer?.name ?? "Unassigned"} · ${formattedStart} · Capacity ${booked.length}/${cls.capacity}`}
         backHref="/classes"
         backLabel="Classes"
         status={
@@ -658,13 +697,11 @@ function DemoClassDetailView({ id }: { id: string }) {
                     {isDesk ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          cancelBooking(b.id);
-                          setToast("Booking cancelled; FIFO waitlist evaluated.");
-                        }}
+                        aria-label={`Cancel booking for ${label}`}
+                        onClick={() => setCancelBookingTarget({ id: b.id, label })}
                         className="text-xs font-medium text-[var(--color-danger-text)] hover:underline"
                       >
-                        Cancel
+                        Remove
                       </button>
                     ) : null}
                   </li>
@@ -726,6 +763,22 @@ function DemoClassDetailView({ id }: { id: string }) {
           cancelClass(cls.id);
           setCancelConfirmOpen(false);
           setToast("Class and all linked bookings cancelled.");
+        }}
+      />
+      <ConfirmDialog
+        open={Boolean(cancelBookingTarget)}
+        onOpenChange={(open) => {
+          if (!open) setCancelBookingTarget(null);
+        }}
+        title="Remove student from class?"
+        description={cancelBookingTarget ? `Remove ${cancelBookingTarget.label} from ${cls.name}?` : ""}
+        consequence="Their seat is freed and the next waitlisted student is promoted."
+        confirmLabel="Remove booking"
+        onConfirm={() => {
+          if (!cancelBookingTarget) return;
+          cancelBooking(cancelBookingTarget.id);
+          setCancelBookingTarget(null);
+          setToast("Booking cancelled; FIFO waitlist evaluated.");
         }}
       />
     </div>

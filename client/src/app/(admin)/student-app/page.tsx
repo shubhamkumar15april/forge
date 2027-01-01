@@ -6,6 +6,8 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonCards } from "@/components/ui/skeleton";
 import { StatusBadge, type ForgeStatusTone } from "@/components/ui/status-badge";
 import { BannerEditor, bannerInput, emptyBanner, emptyEvent, EventEditor, eventInput } from "@/components/student-app/content-editors";
 import type { FieldContext } from "@/components/student-app/fields";
@@ -277,10 +279,10 @@ export default function StudentAppPage() {
         subtitle="What students see on their phones"
         actions={<Button asChild variant="secondary"><a href="/app/" target="_blank" rel="noopener noreferrer"><ExternalLink className="size-4" aria-hidden="true" />Open the app</a></Button>}
       />
-      {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
-      {notice ? <p role="status" className="rounded-lg bg-[var(--color-success-bg)] p-3 text-sm text-[var(--color-success-text)]">{notice}</p> : null}
+      <Notice tone="error">{error}</Notice>
+      <Notice tone="success">{notice}</Notice>
 
-      {!saved || !design || !preview ? (error ? null : <Card><p className="text-sm text-[var(--color-text-secondary)]">Loading the student app…</p></Card>) : (
+      {!saved || !design || !preview ? (error ? null : <SkeletonCards label="student app designer" cards={2} lines={4} className="lg:grid-cols-2" />) : (
         <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
           <div className="min-w-0 space-y-6">
             <div className="space-y-3">

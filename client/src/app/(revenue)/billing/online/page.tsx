@@ -6,6 +6,9 @@ import { Settings } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { StatusBadge, type ForgeStatusTone } from "@/components/ui/status-badge";
 import { demoAutopay, demoLinks } from "@/demo/online-payments";
 import { canOpenPage } from "@/lib/access/permissions";
@@ -85,13 +88,18 @@ export default function OnlinePaymentsPage() {
             className={cn("min-h-9 rounded-md px-3", tab === key ? "bg-[var(--color-bg-surface)] font-semibold shadow-xs" : "text-[var(--color-text-secondary)]")}>{label}</button>
         ))}
       </div>
-      {error ? <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-3 text-xs text-[var(--color-danger-text)]">{error}</p> : null}
+      <Notice tone="error">{error}</Notice>
       <Card id="online-panel" role="tabpanel" aria-labelledby={`tab-${tab}`}>
-        {!current && !error ? <div role="status" aria-label="Loading" className="h-24 animate-pulse rounded-xl bg-[var(--color-bg-subtle)]" /> : null}
+        {!current && !error ? <SkeletonRows label="online payments" rows={4} /> : null}
         {current?.rows.length === 0 ? (
-          <p className="py-4 text-center text-xs text-[var(--color-text-secondary)]">
-            {tab === "links" ? "No payment links yet. Open an unpaid invoice and choose Make link." : "Nobody is on autopay yet. Open a student and choose Set up autopay."}
-          </p>
+          <EmptyState
+            title={tab === "links" ? "No payment links yet" : "Nobody is on autopay yet"}
+            description={
+              tab === "links"
+                ? "Open an unpaid invoice and choose Make link."
+                : "Open a student and choose Set up autopay."
+            }
+          />
         ) : null}
         <ul className="divide-y divide-[var(--color-border)]">
           {current?.rows.map((row) => (

@@ -8,13 +8,13 @@ import { cn } from "@/lib/utils";
 import { useOnlineStatus } from "@/lib/auth/online-context";
 
 const buttonVariants = cva(
-  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent-text)] disabled:pointer-events-none disabled:opacity-50",
+  "inline-flex items-center justify-center gap-2 rounded-lg font-semibold transition-[color,background-color,border-color,box-shadow,transform] duration-150 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent-text)] disabled:pointer-events-none disabled:opacity-50",
   {
     variants: {
       variant: {
         primary: "accent-button",
         secondary:
-          "border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-subtle)]",
+          "border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] shadow-xs hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-subtle)]",
         danger: "bg-[var(--color-danger-solid)] text-[var(--color-danger-ink)] hover:opacity-90",
         dangerOutline:
           "border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-danger-text)] hover:border-[var(--color-danger)]/50 hover:bg-[var(--color-danger-bg)]",

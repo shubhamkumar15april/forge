@@ -5,6 +5,7 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Notice } from "@/components/ui/notice";
 import { RequiredMark } from "@/components/ui/required-mark";
 import { SkeletonLines } from "@/components/ui/skeleton";
@@ -162,14 +163,11 @@ function ServerPaymentDetailView({ id }: { id: string }) {
                 <label htmlFor="ref-amt" className="mb-1 block text-xs font-medium">
                   Refund amount ({pay.currency}) <RequiredMark />
                 </label>
-                <input
+                <MoneyInput
                   id="ref-amt"
-                  type="number"
-                  min="1"
-                  step="0.01"
+                  symbol={pay.currency === "INR" ? "₹" : ""}
                   value={refundRupees}
-                  onChange={(e) => setRefundRupees(e.target.value)}
-                  className="field tabular-nums"
+                  onValueChange={setRefundRupees}
                 />
               </div>
               <div>
@@ -309,14 +307,11 @@ function DemoPaymentDetailView({ id }: { id: string }) {
                 <label htmlFor="ref-amt" className="mb-1 block text-xs font-medium">
                   Refund amount ({pay.currency}) <RequiredMark />
                 </label>
-                <input
+                <MoneyInput
                   id="ref-amt"
-                  type="number"
-                  min="1"
-                  step="0.01"
+                  symbol={pay.currency === "INR" ? "₹" : ""}
                   value={refundRupees}
-                  onChange={(e) => setRefundRupees(e.target.value)}
-                  className="field tabular-nums"
+                  onValueChange={setRefundRupees}
                 />
               </div>
               <div>

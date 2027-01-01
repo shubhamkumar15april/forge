@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { MoneyInput } from "@/components/ui/money-input";
 import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import { errorText, inputClass, mutedClass } from "@/components/batches/shared";
 import { Field, PictureField, profileBody, ProfileFields, type ProfileValues } from "@/components/members/student-fields";
@@ -119,7 +120,13 @@ export function StudentDetailsCard({ studentId, version, details, currency, toda
             {showDiscount ? (
               <div className="grid grid-cols-2 gap-3">
                 <Field id="edit-discount" label={`Discount (${currency})`}>
-                  <input id="edit-discount" type="number" inputMode="decimal" min={0} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} className={inputClass} />
+                  <MoneyInput
+                    id="edit-discount"
+                    value={discount}
+                    symbol={currency === "INR" ? "₹" : ""}
+                    onValueChange={setDiscount}
+                    className={inputClass}
+                  />
                 </Field>
                 <Field id="edit-discount-times" label="Payments left">
                   <WholeNumberInput id="edit-discount-times" value={times} onValueChange={setTimes} placeholder="Every time" className={inputClass} />

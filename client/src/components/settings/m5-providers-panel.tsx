@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
-import { FileSpreadsheet, MailCheck, Send } from "lucide-react";
+import { MailCheck, Send } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
@@ -57,9 +57,6 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
   const [msgSecret, setMsgSecret] = useState("");
   const [msgEnabled, setMsgEnabled] = useState(false);
 
-  const [accProvider, setAccProvider] = useState("tally_gst");
-  const [accEnabled, setAccEnabled] = useState(false);
-
   const [busyCategory, setBusyCategory] = useState<string | null>(null);
   const [dispatching, setDispatching] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -89,11 +86,6 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
           setMsgUrl(msg.endpointUrl ?? "");
           setMsgEnabled(msg.enabled);
         }
-        const acc = p.items.find((x) => x.category === "accounting");
-        if (acc) {
-          setAccProvider(acc.provider);
-          setAccEnabled(acc.enabled);
-        }
       })
       .catch((err) => {
         if (active) setError(err instanceof ApiProblemError ? err.message : "Failed to load external providers.");
@@ -112,11 +104,11 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
       <RazorpayPanel saved={null} onSaved={() => {}} />
       <Card className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <CardTitle>Messaging &amp; Accounting Export</CardTitle>
+          <CardTitle>Messaging &amp; Reminder Queue</CardTitle>
           <StatusBadge tone="neutral" label="Server Mode only" />
         </div>
         <p className="text-xs text-[var(--color-text-secondary)]">
-          SMS/WhatsApp/email dispatch queues, and accounting exports are configured and
+          SMS, WhatsApp, and email dispatch queues and delivery logs are configured and
           audited live in Server Mode.
         </p>
       </Card>
@@ -125,7 +117,7 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
   }
 
   const saveProvider = async (
-    category: "messaging" | "accounting",
+    category: "messaging",
     body: { provider: string; endpointUrl?: string; secret?: string; enabled: boolean },
   ) => {
     setError(null);
@@ -137,7 +129,7 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
         body,
       });
       setProviders((prev) => [data.item, ...prev.filter((p) => p.category !== category)]);
-      if (category === "messaging") setMsgSecret("");
+      setMsgSecret("");
       setFeedback(`Saved ${category} connector (${data.item.enabled ? "Connected" : "Disabled"}).`);
       onChanged?.();
     } catch (err) {
@@ -168,7 +160,6 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
 
   const payItem = providers.find((x) => x.category === "payment");
   const msgItem = providers.find((x) => x.category === "messaging");
-  const accItem = providers.find((x) => x.category === "accounting");
 
   return (
     <div className="space-y-4">
@@ -222,7 +213,7 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
                   value={msgProvider}
                   disabled={!isOwner}
                   onChange={(e) => setMsgProvider(e.target.value)}
-                  className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs"
+                  className="field field-sm text-xs"
                 >
                   <option value="webhook">HTTPS Messaging Relay</option>
                   <option value="gupshup">Gupshup WhatsApp/SMS</option>
@@ -241,7 +232,7 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
                   disabled={!isOwner}
                   onChange={(e) => setMsgUrl(e.target.value)}
                   placeholder="https://relay.youracademy.com/send"
-                  className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs"
+                  className="field field-sm text-xs"
                 />
               </div>
               <div>
@@ -255,7 +246,7 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
                   disabled={!isOwner}
                   onChange={(e) => setMsgSecret(e.target.value)}
                   placeholder={msgItem?.secretMask ? "Leave blank to keep…" : "Enter bearer secret…"}
-                  className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-xs"
+                  className="field field-sm font-mono text-xs"
                 />
               </div>
             </div>
@@ -304,69 +295,6 @@ export function M5ProvidersPanel({ onChanged }: { onChanged?: () => void }) {
                 ))}
               </ul>
             ) : null}
-          </Card>
-
-          {/* Accounting Export Profile */}
-          <Card className="space-y-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <FileSpreadsheet className="h-4 w-4 text-[var(--color-accent-text)]" aria-hidden="true" />
-                <div>
-                  <CardTitle>Accounting Export Profile</CardTitle>
-                  <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                    Configure accountant ledger CSV profiles with RFC-4180 formula protection &amp; audit logging.
-                  </p>
-                </div>
-              </div>
-              <StatusBadge tone={accItem?.enabled ? "active" : "neutral"} label={accItem?.enabled ? "Connected" : "Not connected"} />
-            </div>
-
-            <div className="flex flex-wrap items-end justify-between gap-3">
-              <div className="min-w-52 flex-1">
-                <label htmlFor="m5-acc-profile" className="mb-1 block text-xs font-medium">
-                  Accountant Format Profile
-                </label>
-                <select
-                  id="m5-acc-profile"
-                  value={accProvider}
-                  disabled={!isOwner}
-                  onChange={(e) => setAccProvider(e.target.value)}
-                  className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs"
-                >
-                  <option value="tally_gst">TallyPrime GST Voucher CSV</option>
-                  <option value="zoho_books">Zoho Books Journal CSV</option>
-                  <option value="xero_csv">Xero Statement CSV</option>
-                </select>
-              </div>
-              <label className="inline-flex min-h-10 cursor-pointer items-center gap-2 text-xs font-medium">
-                <input type="checkbox" checked={accEnabled} disabled={!isOwner} onChange={(e) => setAccEnabled(e.target.checked)} />
-                <span>Profile enabled</span>
-              </label>
-              <div className="flex flex-wrap gap-2">
-                {isOwner && accItem?.enabled ? (
-                  <Button asChild size="sm" variant="secondary">
-                    <a href="/api/v1/integrations/accounting/export" download>
-                      Download Journal CSV
-                    </a>
-                  </Button>
-                ) : null}
-                {isOwner ? (
-                  <Button
-                    type="button"
-                    size="sm"
-                    loading={busyCategory === "accounting"}
-                    onClick={() =>
-                      void saveProvider("accounting", {
-                        provider: accProvider,
-                        enabled: accEnabled,
-                      })
-                    }
-                  >
-                    <span>Save accounting profile</span>
-                  </Button>
-                ) : null}
-              </div>
-            </div>
           </Card>
         </>
       )}

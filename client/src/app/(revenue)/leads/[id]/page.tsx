@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Avatar } from "@/components/ui/avatar";
-import { EditableArea, EditModeSwitch, useEditMode } from "@/components/ui/edit-mode";
+import { EditableArea, useEditMode } from "@/components/ui/edit-mode";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { Notice } from "@/components/ui/notice";
@@ -212,7 +212,11 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
         }
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            {allowedNextStages.length > 0 ? <EditModeSwitch mode={editMode} label="Edit stage" /> : null}
+            {allowedNextStages.length > 0 ? (
+              <Button type="button" variant="secondary" onClick={() => editMode.request(!editMode.on)}>
+                {editMode.on ? "Close stage editor" : "Change stage"}
+              </Button>
+            ) : null}
             <Button type="button" variant="secondary" onClick={() => { setActivityError(null); setActivityOpen(true); }}>
               <Plus className="h-4 w-4" aria-hidden="true" />
               <span>Log activity</span>
@@ -223,37 +227,6 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
 
       <Notice tone="error">{error}</Notice>
       <Toast onClose={() => setToast(null)}>{toast}</Toast>
-
-      <Card className="flex flex-wrap items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Avatar name={`${lead.firstName} ${lead.lastName}`} />
-          <div>
-            <CardTitle>{lead.convertedMemberId ? "Converted to Student" : "Convert to Student"}</CardTitle>
-            <p className="text-xs text-[var(--color-text-secondary)]">
-              {lead.convertedMemberId
-                ? "This enquiry is linked to a student record."
-                : matchedMember
-                  ? `Existing student phone match detected: ${matchedMember.displayName} (${matchedMember.memberCode}).`
-                  : "Creates a new active student record atomically."}
-            </p>
-          </div>
-        </div>
-        {lead.convertedMemberId ? (
-          <Button asChild>
-            <Link href={`/members/${lead.convertedMemberId}`}>Open student profile</Link>
-          </Button>
-        ) : (
-          <Button
-            type="button"
-            onClick={() => {
-              if (matchedMember) setConfirmMatchOpen(true);
-              else void handleConvert(null);
-            }}
-          >
-            {matchedMember ? `Link to ${matchedMember.memberCode}` : "Convert lead"}
-          </Button>
-        )}
-      </Card>
 
       {allowedNextStages.length > 0 ? (
         <EditableArea mode={editMode}>
@@ -315,6 +288,37 @@ export default function LeadDetailPage({ params }: { params: Promise<{ id: strin
           </Card>
         </EditableArea>
       ) : null}
+
+      <Card className="flex flex-wrap items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <Avatar name={`${lead.firstName} ${lead.lastName}`} />
+          <div>
+            <CardTitle>{lead.convertedMemberId ? "Converted to Student" : "Convert to Student"}</CardTitle>
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              {lead.convertedMemberId
+                ? "This enquiry is linked to a student record."
+                : matchedMember
+                  ? `Existing student phone match detected: ${matchedMember.displayName} (${matchedMember.memberCode}).`
+                  : "Creates a new active student record atomically."}
+            </p>
+          </div>
+        </div>
+        {lead.convertedMemberId ? (
+          <Button asChild>
+            <Link href={`/members/${lead.convertedMemberId}`}>Open student profile</Link>
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            onClick={() => {
+              if (matchedMember) setConfirmMatchOpen(true);
+              else void handleConvert(null);
+            }}
+          >
+            {matchedMember ? `Link to ${matchedMember.memberCode}` : "Convert lead"}
+          </Button>
+        )}
+      </Card>
 
       <Card>
         <CardTitle className="mb-3">Activity Timeline</CardTitle>

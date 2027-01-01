@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { FORM_WIDE, FormSection } from "@/components/ui/form-section";
 import { Notice } from "@/components/ui/notice";
 import { RequiredMark } from "@/components/ui/required-mark";
+import { UnsavedBar } from "@/components/ui/unsaved-bar";
 import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import { useDemoStore } from "@/demo/demo-store";
 import { isDemoMode } from "@/lib/data/mode";
@@ -107,11 +108,12 @@ export default function NewClassPage() {
   };
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 pb-8">
       <PageHeader title="Create class" subtitle="Schedule studio, hybrid, or online sessions" backHref="/classes" backLabel="Classes" />
       <div className="grid gap-5 xl:grid-cols-12">
-        <Card className="@container xl:col-span-8">
-          <form onSubmit={handleSubmit} onChange={() => setDirty(true)} className="space-y-6">
+        <div className="space-y-4 xl:col-span-8">
+          <Card className="@container">
+            <form id="new-class-form" onSubmit={handleSubmit} onChange={() => setDirty(true)} className="space-y-6">
             <FormSection title="Class details" hint="Name, instructor, and maximum seats.">
               <div className={FORM_WIDE}>
                 <label htmlFor="cls-name" className="mb-1 block text-xs font-medium">
@@ -289,23 +291,7 @@ export default function NewClassPage() {
 
             <Notice tone="error">{error}</Notice>
 
-            {dirty ? (
-              <div
-                role="region"
-                aria-label="Unsaved changes bar"
-                className="no-print sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-4 py-2.5 shadow-lg max-lg:bottom-20"
-              >
-                <span className="text-xs font-medium text-[var(--color-text-secondary)]">Unsaved class changes</span>
-                <div className="flex items-center gap-2">
-                  <Button type="button" size="sm" variant="secondary" onClick={() => router.push("/classes")}>
-                    Discard
-                  </Button>
-                  <Button type="submit" size="sm" loading={submitting}>
-                    Save class
-                  </Button>
-                </div>
-              </div>
-            ) : (
+            {!dirty ? (
               <div className="flex flex-wrap justify-end gap-2">
                 <Button type="button" variant="secondary" onClick={() => router.push("/classes")}>
                   Cancel
@@ -314,9 +300,22 @@ export default function NewClassPage() {
                   Save class
                 </Button>
               </div>
-            )}
+            ) : null}
           </form>
         </Card>
+        <UnsavedBar
+          dirty={dirty}
+          message="Unsaved class changes"
+          saveLabel="Save class"
+          saving={submitting}
+          saveType="button"
+          onDiscard={() => router.push("/classes")}
+          onSave={() => {
+            const form = document.getElementById("new-class-form") as HTMLFormElement | null;
+            form?.requestSubmit();
+          }}
+        />
+      </div>
 
       <div className="space-y-4 xl:col-span-4">
         <Card className="space-y-2.5 text-xs text-[var(--color-text-secondary)]">

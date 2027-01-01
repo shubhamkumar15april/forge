@@ -1,17 +1,19 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { RefreshCw } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { SortableTh, useTableSort } from "@/components/ui/data-table-tools";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterBar, FilterSelect, SearchField } from "@/components/ui/filter-bar";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { ListFooter, useShownRows } from "@/components/ui/list-footer";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TableRegion } from "@/components/ui/table-region";
 import { Toast } from "@/components/ui/toast";
@@ -49,6 +51,7 @@ function ServerRenewalsView() {
   const renView = getSectionView("renewals");
   const [items, setItems] = useState<RenewalCandidate[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -63,6 +66,16 @@ function ServerRenewalsView() {
   const [submitting, setSubmitting] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+
+  const renewalAccessors = useMemo(
+    () => ({
+      memberName: (r: RenewalCandidate) => r.memberName,
+      endDate: (r: RenewalCandidate) => r.endDate,
+      status: (r: RenewalCandidate) => r.status,
+    }),
+    [],
+  );
+  const { sort: renSort, toggleSort: toggleRenSort, sortedRows: sortedRenewals } = useTableSort(items, renewalAccessors);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
@@ -128,6 +141,9 @@ function ServerRenewalsView() {
       })
       .catch((err) => {
         if (active) setError(err instanceof ApiProblemError ? err.message : "Failed to load renewals.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -216,7 +232,9 @@ function ServerRenewalsView() {
 
       <Notice tone="error">{error}</Notice>
 
-      {items.length === 0 ? (
+      {loading && items.length === 0 ? (
+        <Card><SkeletonRows label="renewals due" rows={6} avatar /></Card>
+      ) : items.length === 0 ? (
         <EmptyState
           icon={RefreshCw}
           title="No renewals currently due in this window."
@@ -228,19 +246,21 @@ function ServerRenewalsView() {
             <table className="data-table data-table-flush rounds-top">
               <thead>
                 <tr>
-                  <th>Student</th>
-                  {!renView.hiddenColumns.includes("expiry") ? <th>Expiry</th> : null}
-                  <th>Status</th>
+                  <SortableTh column="memberName" label="Student" sort={renSort} onToggle={toggleRenSort} className="col-sticky" />
+                  {!renView.hiddenColumns.includes("expiry") ? (
+                    <SortableTh column="endDate" label="Expiry" sort={renSort} onToggle={toggleRenSort} />
+                  ) : null}
+                  <SortableTh column="status" label="Status" sort={renSort} onToggle={toggleRenSort} />
                   <th className="cell-wide">Last follow-up</th>
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {items.map((r) => {
+                {sortedRenewals.map((r) => {
                   const cellPad = renView.density === "compact" ? "!py-2" : "!py-3.5";
                   return (
                     <tr key={r.membershipId} className="stack-row">
-                      <td className={cn("cell-lead", cellPad)}>
+                      <td className={cn("cell-lead col-sticky", cellPad)}>
                         <div className="flex items-center gap-3">
                           <Avatar name={r.memberName} />
                           <div>
@@ -425,6 +445,22 @@ function DemoRenewalsView() {
 
   const { rows: visibleDue, footer } = useShownRows(due, Math.max(1, renView.pageSize));
 
+  const demoRenAccessors = useMemo(
+    () => ({
+      memberName: (ms: (typeof visibleDue)[number]) => {
+        const m = state.members.find((x) => x.id === ms.memberId);
+        return m ? `${m.firstName} ${m.lastName}` : ms.memberId;
+      },
+      endDate: (ms: (typeof visibleDue)[number]) => ms.endDate,
+      status: (ms: (typeof visibleDue)[number]) => ms.status,
+    }),
+    [state.members],
+  );
+  const { sort: demoRenSort, toggleSort: toggleDemoRenSort, sortedRows: sortedDemoDue } = useTableSort(
+    visibleDue,
+    demoRenAccessors,
+  );
+
   return (
     <div className="space-y-5">
       <PageHeader
@@ -487,22 +523,24 @@ function DemoRenewalsView() {
             <table className="data-table data-table-flush rounds-top">
               <thead>
                 <tr>
-                  <th>Student</th>
+                  <SortableTh column="memberName" label="Student" sort={demoRenSort} onToggle={toggleDemoRenSort} className="col-sticky" />
                   <th className="cell-wide">Enrolment</th>
-                  {!renView.hiddenColumns.includes("expiry") ? <th>Expiry</th> : null}
-                  <th>Status</th>
+                  {!renView.hiddenColumns.includes("expiry") ? (
+                    <SortableTh column="endDate" label="Expiry" sort={demoRenSort} onToggle={toggleDemoRenSort} />
+                  ) : null}
+                  <SortableTh column="status" label="Status" sort={demoRenSort} onToggle={toggleDemoRenSort} />
                   <th className="text-right">Actions</th>
                 </tr>
               </thead>
               <tbody>
-                {visibleDue.map((ms) => {
+                {sortedDemoDue.map((ms) => {
                   const member = state.members.find((m) => m.id === ms.memberId);
                   const name = member ? `${member.firstName} ${member.lastName}` : ms.memberId;
                   const plan = state.plans.find((p) => p.versions.some((v) => v.id === ms.planVersionId));
                   const cellPad = renView.density === "compact" ? "!py-2" : "!py-3.5";
                   return (
                     <tr key={ms.id} className="stack-row">
-                      <td className={cn("cell-lead", cellPad)}>
+                      <td className={cn("cell-lead col-sticky", cellPad)}>
                         <div className="flex items-center gap-3">
                           <Avatar name={name} />
                           <div>

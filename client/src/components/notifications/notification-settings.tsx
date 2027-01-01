@@ -59,7 +59,7 @@ export function NotificationSettings() {
         <label className="flex items-center gap-2 text-xs">
           <span>Summary time</span>
           <input type="time" required value={form.dailySummaryTime} disabled={!form.dailySummary} onChange={(event) => setForm({ ...form, dailySummaryTime: event.target.value.slice(0, 5) })}
-            className="min-h-9 rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-2 text-xs disabled:opacity-60" />
+            className="field field-sm w-auto text-xs" />
         </label>
         <Button type="submit" size="sm" loading={busy}>Save</Button>
         {message ? <p role={message.bad ? "alert" : "status"} className={message.bad ? "text-xs text-[var(--color-danger-text)]" : "text-xs text-[var(--color-success-text)]"}>{message.text}</p> : null}

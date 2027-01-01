@@ -140,7 +140,7 @@ function ThemePreview() {
           <CircleHelp className="size-3.5" />
         </div>
         <div className="p-3">
-          <div className="space-y-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-3">
+          <div className="glass-panel space-y-2 rounded-xl border border-[var(--color-border)] p-3">
             <p className="font-display text-sm font-bold">Studio Desk</p>
             <p className="text-xs text-[var(--color-text-secondary)]">Front desk check-in</p>
             <div className="flex flex-wrap items-center gap-2 pt-1">

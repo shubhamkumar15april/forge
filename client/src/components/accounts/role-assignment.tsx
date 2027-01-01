@@ -67,7 +67,7 @@ export function RoleAssignment({ user, onSaved, onClose }: { user: AssignableUse
           <div key={id}>
             <label htmlFor={`role-${id}`} className="mb-1 block text-xs font-medium">{branches.find((branch) => branch.id === id)?.name ?? "This branch"}</label>
             <select id={`role-${id}`} disabled={!roles} value={valueFor(id)} onChange={(event) => setChoice({ ...choice, [id]: event.target.value })}
-              className="min-h-10 w-full rounded-md border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-3 py-2 text-sm">
+              className="field field-sm">
               <option value="">{roleLabel(user.role)} (standard)</option>
               {options.map((role) => <option key={role.id} value={role.id}>{role.name}</option>)}
             </select>

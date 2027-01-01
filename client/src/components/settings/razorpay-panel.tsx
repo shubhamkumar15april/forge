@@ -17,7 +17,7 @@ const EVENTS = [
   "payment_link.paid", "payment_link.cancelled", "payment_link.expired", "subscription.authenticated", "subscription.activated", "subscription.charged",
   "subscription.pending", "subscription.halted", "subscription.paused", "subscription.resumed", "subscription.cancelled", "subscription.completed",
 ];
-const FIELD = "min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-xs";
+const FIELD = "field field-sm font-mono text-xs";
 
 const newSecret = () => btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(27)))).replace(/[+/=]/g, "x");
 

@@ -24,7 +24,7 @@ const ACTIONS_CLASS =
   "flex max-w-full flex-wrap items-center gap-2 [&_:is(a,button,select)]:min-h-11 [&_:is(a,button,select)]:rounded-lg [&_:is(a,button,select)]:text-sm sm:[&_:is(a,button,select)]:min-h-10";
 
 const PHONE_ROW_CLASS =
-  "scroll-fade max-sm:relative max-sm:-my-1 max-sm:basis-full max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:py-1 scrollbar-none max-sm:[&_.flex-wrap]:flex-nowrap max-sm:[&>*]:shrink-0 max-sm:[&_.accent-button]:order-first";
+  "max-sm:basis-full max-sm:flex-wrap max-sm:[&_.flex-wrap]:flex-wrap max-sm:[&_.accent-button]:order-first";
 
 const BACK_CLASS =
   "inline-flex h-11 w-11 items-center justify-center rounded-full border border-[var(--color-border)] bg-[var(--color-bg-surface)] text-[var(--color-text-primary)] shadow-xs transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-subtle)] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent-text)] sm:h-9 sm:w-9";

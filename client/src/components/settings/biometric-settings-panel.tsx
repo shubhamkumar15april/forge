@@ -586,7 +586,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                   onChange={(e) => setBaseUrl(e.target.value)}
                   disabled={!isOwner}
                   placeholder="https://idms.youracademy.com or http://192.168.1.66:8001"
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm"
+                  className="field"
                 />
               </div>
 
@@ -603,7 +603,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                   disabled={!isOwner}
                   required={!connector}
                   placeholder={connector ? "Enter a new gateway key (min 12 chars)…" : "Enter your TimeWatch X-Api-Key (min 12 chars)…"}
-                  className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-sm"
+                  className="field font-mono"
                 />
               </div>
             </div>
@@ -815,7 +815,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 value={enrollSerial}
                 required
                 onChange={(e) => setEnrollSerial(e.target.value)}
-                className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm"
+                className="field"
               >
                 {devices.filter((d) => !d.revokedAt).length === 0 ? (
                   <option value="">No active (non-revoked) devices available</option>
@@ -839,7 +839,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 value={enrollExternalId}
                 onChange={(e) => setEnrollExternalId(e.target.value)}
                 placeholder="e.g. FG-0001 or 9004"
-                className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-sm"
+                className="field font-mono"
               />
             </div>
             <div>
@@ -851,7 +851,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 value={enrollCard}
                 onChange={(e) => setEnrollCard(e.target.value)}
                 placeholder="Optional card serial"
-                className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-sm"
+                className="field font-mono"
               />
             </div>
             <div className="sm:col-span-2">
@@ -938,7 +938,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                   value={lookupSerial}
                   onChange={(e) => setLookupSerial(e.target.value)}
                   placeholder="Optional serial"
-                  className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-xs"
+                  className="field field-sm font-mono text-xs"
                 />
               </div>
               <div className="min-w-40 flex-1">
@@ -950,7 +950,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                   value={lookupUserId}
                   onChange={(e) => setLookupUserId(e.target.value)}
                   placeholder="Optional UserID"
-                  className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-xs"
+                  className="field field-sm font-mono text-xs"
                 />
               </div>
               <Button type="submit" variant="secondary" size="sm" loading={lookingUpUsers} disabled={!lookupSerial && !lookupUserId}>
@@ -1019,7 +1019,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 required
                 value={punchFromDate}
                 onChange={(e) => setPunchFromDate(e.target.value)}
-                className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs"
+                className="field field-sm text-xs"
               />
             </div>
             <div>
@@ -1032,7 +1032,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 required
                 value={punchToDate}
                 onChange={(e) => setPunchToDate(e.target.value)}
-                className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs"
+                className="field field-sm text-xs"
               />
             </div>
             <div>
@@ -1043,7 +1043,7 @@ export function BiometricSettingsPanel({ onChanged }: { onChanged?: () => void }
                 id="bio-punch-serial"
                 value={punchSerial}
                 onChange={(e) => setPunchSerial(e.target.value)}
-                className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-xs"
+                className="field field-sm text-xs"
               >
                 <option value="">All branch devices</option>
                 {devices.map((d) => (

@@ -3,48 +3,39 @@
 import React from "react";
 import Link from "next/link";
 import {
-  Building2,
   ChevronDown,
-  ChevronRight,
-  LayoutGrid,
+  Keyboard,
   LogOut,
-  MapPin,
   Monitor,
   Moon,
-  Palette,
-  Plug,
-  Shield,
   Sun,
-  User,
+  UserRound,
 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
-import { Menu, MenuContent, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
-import { can, canOpenPage } from "@/lib/access/permissions";
+import { Menu, MenuContent, MenuItem, MenuSeparator, MenuTrigger } from "@/components/ui/menu";
 import { useTheme } from "@/lib/theme/theme-context";
 import { cn } from "@/lib/utils";
-import type { NavActor } from "../nav-model";
 
+/**
+ * Desktop header account menu: identity, theme switch, shortcuts, My account, and sign-out.
+ * Settings has a single entry point: the gear icon beside it in the top bar (matching v2).
+ */
 export function AccountMenu({
   demo,
   authenticated,
   accountName,
   accountSub,
-  branchesCount,
-  actor,
+  onOpenShortcuts,
   onSignOut,
 }: {
   demo: boolean;
   authenticated: boolean;
   accountName: string;
   accountSub: string;
-  branchesCount: number;
-  actor: NavActor | null | undefined;
+  onOpenShortcuts: () => void;
   onSignOut: () => Promise<void>;
 }) {
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
-
-  const rowClass =
-    "flex items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-xs hover:bg-[var(--color-bg-subtle)]";
 
   return (
     <Menu>
@@ -59,21 +50,13 @@ export function AccountMenu({
         </button>
       </MenuTrigger>
 
-      <MenuContent align="end" className="w-80">
-        <div className="flex items-center justify-between gap-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2">
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Avatar name={accountName} className="h-8 w-8" />
-            <div className="min-w-0">
-              <p className="truncate text-sm font-semibold text-[var(--color-text-primary)]">{accountName}</p>
-              <p className="truncate text-xs text-[var(--color-text-secondary)]">{accountSub}</p>
-            </div>
+      <MenuContent align="end" className="w-72">
+        <div className="flex min-w-0 items-center gap-2.5 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 py-2">
+          <Avatar name={accountName} className="h-8 w-8 shrink-0" />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-[var(--color-text-primary)]">{accountName}</p>
+            <p className="truncate text-xs text-[var(--color-text-secondary)]">{accountSub}</p>
           </div>
-          <Link
-            href="/settings"
-            className="shrink-0 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-1 text-xs font-medium text-[var(--color-accent-text)] hover:border-[var(--color-accent)]"
-          >
-            Settings
-          </Link>
         </div>
 
         <div
@@ -109,111 +92,33 @@ export function AccountMenu({
           })}
         </div>
 
-        {canOpenPage(actor, "/settings/branch", ["owner", "manager"]) ? (
-          <>
-            <p className="mt-3 px-2.5 pb-1 text-xs font-medium text-[var(--color-text-secondary)]">Workspace</p>
-            <div className="space-y-0.5">
-              <Link href="/settings/branch" className={rowClass}>
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Building2 className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                  <span className="min-w-0">
-                    <span className="block font-medium text-[var(--color-text-primary)]">Branch &amp; policies</span>
-                    <span className="block truncate text-xs text-[var(--color-text-secondary)]">Timezone, currency and rules</span>
-                  </span>
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-              </Link>
-              <Link href="/settings/locations" className={rowClass}>
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <MapPin className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                  <span className="min-w-0">
-                    <span className="block font-medium text-[var(--color-text-primary)]">Locations &amp; branches</span>
-                    <span className="block truncate text-xs text-[var(--color-text-secondary)]">Switch or add branches</span>
-                  </span>
-                </span>
-                {!demo && branchesCount > 1 ? (
-                  <span className="rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent-text)] tabular-nums">
-                    {branchesCount}
-                  </span>
-                ) : (
-                  <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                )}
-              </Link>
-              <Link href="/settings/integrations" className={rowClass}>
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Plug className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                  <span className="min-w-0">
-                    <span className="block font-medium text-[var(--color-text-primary)]">Integrations</span>
-                    <span className="block truncate text-xs text-[var(--color-text-secondary)]">Payments, SMS and doors</span>
-                  </span>
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-              </Link>
-              <Link href="/settings/team" className={rowClass}>
-                <span className="flex min-w-0 items-center gap-2.5">
-                  <Shield className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                  <span className="min-w-0">
-                    <span className="block font-medium text-[var(--color-text-primary)]">Team &amp; compliance</span>
-                    <span className="block truncate text-xs text-[var(--color-text-secondary)]">Staff, audit and privacy</span>
-                  </span>
-                </span>
-                <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-              </Link>
-            </div>
-          </>
-        ) : null}
+        <MenuSeparator />
 
-        <p className="mt-3 px-2.5 pb-1 text-xs font-medium text-[var(--color-text-secondary)]">Preferences</p>
         <div className="space-y-0.5">
-          {can(actor, "desk.view") ? (
-            <Link href="/settings/desk" className={rowClass}>
-              <span className="flex min-w-0 items-center gap-2.5">
-                <LayoutGrid className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                <span className="min-w-0">
-                  <span className="block font-medium text-[var(--color-text-primary)]">Studio Desk layout</span>
-                  <span className="block truncate text-xs text-[var(--color-text-secondary)]">KPIs, widgets and shortcuts</span>
-                </span>
-              </span>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-            </Link>
-          ) : null}
-          <Link href="/settings/appearance" className={rowClass}>
-            <span className="flex min-w-0 items-center gap-2.5">
-              <Palette className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-              <span className="min-w-0">
-                <span className="block font-medium text-[var(--color-text-primary)]">Appearance &amp; menu</span>
-                <span className="block truncate text-xs text-[var(--color-text-secondary)]">Presets, palette and pins</span>
-              </span>
-            </span>
-            <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-          </Link>
           {!demo ? (
-            <Link href="/settings/account" className={rowClass}>
-              <span className="flex min-w-0 items-center gap-2.5">
-                <User className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                <span className="min-w-0">
-                  <span className="block font-medium text-[var(--color-text-primary)]">Account &amp; security</span>
-                  <span className="block truncate text-xs text-[var(--color-text-secondary)]">Password, sessions and MFA</span>
-                </span>
-              </span>
-              <ChevronRight className="h-3.5 w-3.5 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-            </Link>
+            <MenuItem asChild>
+              <Link href="/my-account">
+                <UserRound className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+                <span className="min-w-0 flex-1">My account</span>
+              </Link>
+            </MenuItem>
+          ) : null}
+
+          <MenuItem onSelect={onOpenShortcuts}>
+            <Keyboard className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
+            <span className="min-w-0 flex-1">Keyboard shortcuts</span>
+            <kbd className="rounded border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-1.5 py-0.5 font-mono text-xs text-[var(--color-text-secondary)]">
+              ?
+            </kbd>
+          </MenuItem>
+
+          {!demo && authenticated ? (
+            <MenuItem tone="danger" onSelect={() => void onSignOut()}>
+              <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Log out</span>
+            </MenuItem>
           ) : null}
         </div>
-
-        {!demo && authenticated ? (
-          <>
-            <MenuSeparator />
-            <button
-              type="button"
-              onClick={() => void onSignOut()}
-              className="flex w-full items-center gap-2 rounded-xl px-2.5 py-2 text-xs font-medium text-[var(--color-danger-text)] hover:bg-[var(--color-danger-bg)]/60"
-            >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span>Log out</span>
-            </button>
-          </>
-        ) : null}
       </MenuContent>
     </Menu>
   );

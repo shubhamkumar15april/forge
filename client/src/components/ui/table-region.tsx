@@ -12,11 +12,13 @@ import { useScrollEdges, type ScrollEdges } from "./use-scroll-edges";
 export function TableRegion({
   label,
   className,
+  density,
   children,
 }: {
   /** Names the table for screen readers. */
   label: string;
   className?: string;
+  density?: "comfortable" | "compact";
   children: React.ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -26,7 +28,13 @@ export function TableRegion({
   }, []);
   useScrollEdges(ref, onEdges);
   return (
-    <div ref={ref} role="region" aria-label={label} className={cn("table-region scroll-fade", className)}>
+    <div
+      ref={ref}
+      role="region"
+      aria-label={label}
+      data-density={density}
+      className={cn("table-region scroll-fade", className)}
+    >
       {children}
     </div>
   );

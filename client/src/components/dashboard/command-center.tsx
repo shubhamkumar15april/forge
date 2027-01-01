@@ -2,13 +2,11 @@
 
 import React, { useMemo, useState } from "react";
 import Link from "next/link";
-import * as Dialog from "@radix-ui/react-dialog";
 import {
   Activity,
   BarChart3,
   Building2,
   Calendar,
-  Check,
   CheckCircle2,
   Circle,
   ClipboardCheck,
@@ -17,7 +15,6 @@ import {
   GraduationCap,
   Plus,
   RefreshCw,
-  RotateCcw,
   Search,
   Shield,
   ShieldCheck,
@@ -28,21 +25,18 @@ import {
   Upload,
   UserPlus,
   Users,
-  X,
 } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { CapacityBar } from "@/components/ui/capacity-bar";
-import { Button } from "@/components/ui/button";
 import { Notice } from "@/components/ui/notice";
-import { DeskLayoutControls } from "@/components/settings/desk-layout-controls";
+import { SkeletonCards, SkeletonStats } from "@/components/ui/skeleton";
+import { CustomizeDeskDialog } from "@/components/dashboard/customize-desk-dialog";
 import { formatMoneyMinor } from "@/lib/format";
 import { isDemoMode } from "@/lib/data/mode";
 import { useDemoStore } from "@/demo/demo-store";
 import { useSession } from "@/lib/auth/session-context";
 import {
-  ALL_DASHBOARD_SECTIONS,
   ALL_QUICK_ACTIONS,
-  DEFAULT_QUICK_ACTION_HREFS,
   useCustomization,
   type DashboardKpiId,
   type DashboardSectionId,
@@ -324,15 +318,8 @@ export function CommandCenterView(props: CommandCenterProps) {
 
       {props.loading && !props.error ? (
         <div role="status" className="space-y-4" aria-busy="true" aria-label="Loading Studio Desk metrics">
-          <div className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-4">
-            {[1, 2, 3, 4].map((n) => (
-              <div key={n} className="h-[108px] animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] p-4" />
-            ))}
-          </div>
-          <div className="grid gap-5 @4xl:grid-cols-12">
-            <div className="h-56 animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] @4xl:col-span-7" />
-            <div className="h-56 animate-pulse rounded-2xl border border-[var(--color-border)] bg-[var(--color-bg-surface)] @4xl:col-span-5" />
-          </div>
+          <SkeletonStats stats={4} />
+          <SkeletonCards label="Studio Desk panels" cards={2} lines={4} className="@4xl:grid-cols-2" />
         </div>
       ) : (() => {
         const quickActionIconMap = new Map<string, React.ComponentType<{ className?: string }>>([
@@ -639,12 +626,7 @@ export function CommandCenterView(props: CommandCenterProps) {
               </span>
             </div>
 
-            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-subtle)]" aria-hidden="true">
-              <div
-                className="h-full rounded-full bg-[var(--color-accent)] transition-all duration-300"
-                style={{ width: `${Math.round((onboardingDoneCount / onboardingSteps.length) * 100)}%` }}
-              />
-            </div>
+            <CapacityBar booked={onboardingDoneCount} capacity={onboardingSteps.length} tone="accent" />
 
             <ul className="space-y-1.5 text-xs text-[var(--color-text-secondary)]">
               <li className="flex items-start gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)]/50 px-2.5 py-1.5">
@@ -1176,110 +1158,22 @@ export function CommandCenterView(props: CommandCenterProps) {
         );
       })()}
 
-      {props.error ? (
-        <p
-          role="alert"
-          className="rounded-2xl border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-4 text-sm text-[var(--color-danger-text)]"
-        >
-          {props.error}
-        </p>
-      ) : null}
+      <Notice tone="error">{props.error}</Notice>
 
-      <Dialog.Root open={customizeOpen} onOpenChange={setCustomizeOpen}>
-              <Dialog.Portal>
-                <Dialog.Overlay className="fixed inset-0 z-50 bg-[var(--color-scrim)]/60 backdrop-blur-xs" />
-                <Dialog.Content className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100vh-2rem)] w-[min(94vw,36rem)] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-[var(--color-border)] glass-popover p-5 shadow-2xl">
-                  <div className="flex items-start justify-between gap-3 border-b border-[var(--color-border)] pb-3">
-                    <div>
-                      <Dialog.Title className="font-display text-base font-bold text-[var(--color-text-primary)]">
-                        Customize Studio Desk
-                      </Dialog.Title>
-                      <Dialog.Description className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
-                        Show, hide, and reorder dashboard sections and Quick Action shortcuts.
-                      </Dialog.Description>
-                    </div>
-                    <Dialog.Close asChild>
-                      <button
-                        type="button"
-                        aria-label="Close Studio Desk customizer"
-                        className="inline-flex min-h-10 min-w-10 items-center justify-center rounded-lg text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
-                      >
-                        <X className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    </Dialog.Close>
-                  </div>
-
-                  <div className="mt-4 max-h-[65vh] space-y-5 overflow-y-auto pr-1">
-                    <DeskLayoutControls
-                      idPrefix="modal-desk"
-                      onStatusMessage={(msg) => {
-                        setDeskSavedErr(null);
-                        setDeskSavedMsg(msg);
-                      }}
-                    />
-
-                    <Notice tone="success" className="p-2 text-xs font-medium">{deskSavedMsg}</Notice>
-                    <Notice tone="error" className="p-2 text-xs font-medium">{deskSavedErr}</Notice>
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--color-border)] pt-3">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setDeskSavedMsg(null);
-                        setDeskSavedErr(null);
-                        const base = branchDefaults?.dashboard ?? {
-                          sectionOrder: ALL_DASHBOARD_SECTIONS.map((s) => s.id),
-                          hiddenSections: [],
-                          hiddenKpis: [],
-                          quickActionHrefs: [...DEFAULT_QUICK_ACTION_HREFS],
-                        };
-                        updatePrefs((prev) => ({ ...prev, dashboard: base }));
-                      }}
-                      className="inline-flex min-h-9 items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] hover:bg-[var(--color-bg-subtle)] hover:text-[var(--color-text-primary)]"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Reset layout</span>
-                    </button>
-
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Link
-                        href="/settings/desk"
-                        onClick={() => setCustomizeOpen(false)}
-                        className="inline-flex min-h-9 items-center rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3 text-xs font-medium text-[var(--color-text-primary)] hover:border-[var(--color-border-strong)]"
-                      >
-                        All settings
-                      </Link>
-                      {!demo && user?.role === "owner" ? (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          loading={savingBranchDefaults}
-                          onClick={async () => {
-                            setDeskSavedMsg(null);
-                            setDeskSavedErr(null);
-                            try {
-                              await saveAsBranchDefaults();
-                              setDeskSavedMsg("Desk layout saved as default for all branch staff.");
-                            } catch (err) {
-                              setDeskSavedErr(err instanceof Error ? err.message : "Failed to save branch default.");
-                            }
-                          }}
-                        >
-                          Save for branch
-                        </Button>
-                      ) : null}
-                      <Dialog.Close asChild>
-                        <Button type="button">
-                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Done</span>
-                        </Button>
-                      </Dialog.Close>
-                    </div>
-                  </div>
-                </Dialog.Content>
-              </Dialog.Portal>
-            </Dialog.Root>
+      <CustomizeDeskDialog
+        open={customizeOpen}
+        onOpenChange={setCustomizeOpen}
+        demo={demo}
+        canSaveBranchDefaults={user?.role === "owner"}
+        savingBranchDefaults={savingBranchDefaults}
+        branchDefaults={branchDefaults}
+        deskSavedMsg={deskSavedMsg}
+        deskSavedErr={deskSavedErr}
+        setDeskSavedMsg={setDeskSavedMsg}
+        setDeskSavedErr={setDeskSavedErr}
+        updatePrefs={updatePrefs}
+        saveAsBranchDefaults={saveAsBranchDefaults}
+      />
     </div>
   );
 }

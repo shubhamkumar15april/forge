@@ -150,24 +150,24 @@ function DemoInsightsView({ tabs }: { tabs: React.ReactNode }) {
                 </div>
               ))}
             </div>
-            <div tabIndex={0} role="region" aria-label="Daily check-ins data table container" className="max-h-72 overflow-auto">
-              <table className="w-full text-left text-xs" aria-label="Daily check-ins data table">
+            <TableRegion label="Daily check-ins data table container" className="max-h-72">
+              <table className="data-table w-full text-left text-xs" aria-label="Daily check-ins data table">
                 <thead>
-                  <tr className="border-b border-[var(--color-border)] text-[var(--color-text-secondary)]">
-                    <th className="py-1.5 pr-4">Day</th>
-                    <th className="py-1.5">Check-ins</th>
+                  <tr>
+                    <th>Day</th>
+                    <th className="text-right">Check-ins</th>
                   </tr>
                 </thead>
                 <tbody>
                   {series.map((pt) => (
-                    <tr key={pt.day} className="border-b border-[var(--color-border)]">
+                    <tr key={pt.day}>
                       <td className="py-1.5 pr-4 font-mono">{pt.day}</td>
-                      <td className="tabular-nums py-1.5 font-semibold">{pt.count}</td>
+                      <td className="tabular-nums py-1.5 text-right font-semibold">{pt.count}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-            </div>
+            </TableRegion>
           </>
         )}
       </Card>

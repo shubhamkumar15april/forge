@@ -5,10 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import * as Dialog from "@radix-ui/react-dialog";
 import {
-  ChevronDown,
-  ClipboardCheck,
-  CreditCard,
-  RefreshCw,
   Upload,
   UserPlus,
   X,
@@ -20,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterBar, FilterCheck, FilterSelect, SearchField } from "@/components/ui/filter-bar";
 import { ListFooter } from "@/components/ui/list-footer";
-import { Menu, MenuContent, MenuItem, MenuTrigger } from "@/components/ui/menu";
 import { Notice } from "@/components/ui/notice";
 import { SkeletonLines, SkeletonRows } from "@/components/ui/skeleton";
 import { TableRegion } from "@/components/ui/table-region";
@@ -62,14 +57,6 @@ const VALID_TABS = new Set<MembersTabId>([
   "account",
   "issues",
 ]);
-
-interface NavGroupItem {
-  id: MembersTabId;
-  label: string;
-  description: string;
-  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
-  badge?: string;
-}
 
 const TAB_TITLES: Record<MembersTabId, { title: string; subtitle: string }> = {
   directory: {
@@ -166,49 +153,26 @@ function MembersHubFrame({
     navigateTab("directory");
   };
 
-  const actionItems: NavGroupItem[] = useMemo(() => {
-    const items: NavGroupItem[] = [
-      {
-        id: "add",
-        label: "Add student & check",
-        description: "Register student with live bottom duplicate screen",
-        icon: UserPlus,
-      },
-      {
-        id: "enroll",
-        label: "Enrol & fee receipts",
-        description: "Assign plans, collect fees, and print receipts",
-        icon: CreditCard,
-      },
-      {
-        id: "attendance",
-        label: "Track attendance",
-        description: "Gate verification, desk check-ins, and overrides",
-        icon: ClipboardCheck,
-      },
-      {
-        id: "renewals",
-        label: "Monitor renewals",
-        description: "Upcoming expiries, follow-ups, and quick renew",
-        icon: RefreshCw,
-        ...(renewalsBadge ? { badge: renewalsBadge } : {}),
-      },
-    ];
-    return items.filter((item) => tabs.has(item.id));
-  }, [tabs, renewalsBadge]);
-
   const canSeeLeads = !demo && canOpenPage(me, "/leads", ["owner", "manager", "reception"]);
   const canSeePlans = canOpenPage(me, "/plans", ["owner", "manager", "reception"]);
   const headerMeta = TAB_TITLES[activeTab];
 
   const primaryTabs: { key: string; label: string; active: boolean; href?: string; tab?: MembersTabId; badge?: string }[] = [
     { key: "directory", label: "Directory", active: activeTab === "directory", tab: "directory" },
-    ...(canSeeLeads ? [{ key: "leads", label: "Enquiries", active: false, href: "/leads" }] : []),
-    ...(canSeePlans ? [{ key: "plans", label: "Fee Plans", active: false, href: "/plans" }] : []),
+    ...(tabs.has("enroll") ? [{ key: "enroll", label: "Enrol & receipts", active: activeTab === "enroll", tab: "enroll" as const }] : []),
+    ...(tabs.has("attendance") ? [{ key: "attendance", label: "Attendance", active: activeTab === "attendance", tab: "attendance" as const }] : []),
+    ...(tabs.has("renewals")
+      ? [{ key: "renewals", label: "Renewals", active: activeTab === "renewals", tab: "renewals" as const, badge: renewalsBadge }]
+      : []),
     ...(tabs.has("account") ? [{ key: "account", label: "View account", active: activeTab === "account", tab: "account" as const }] : []),
     ...(tabs.has("issues")
       ? [{ key: "issues", label: "Student issues", active: activeTab === "issues", tab: "issues" as const, badge: issuesBadge }]
       : []),
+  ];
+
+  const linkedTabs: { key: string; label: string; href: string }[] = [
+    ...(canSeeLeads ? [{ key: "leads", label: "Enquiries", href: "/leads" }] : []),
+    ...(canSeePlans ? [{ key: "plans", label: "Fee Plans", href: "/plans" }] : []),
   ];
 
   const openScoped = (id: MembersTabId) =>
@@ -234,31 +198,11 @@ function MembersHubFrame({
                 </Link>
               </Button>
             ) : null}
-            {actionItems.length > 0 ? (
-              <Menu>
-                <MenuTrigger>
-                  <Button type="button" variant="secondary" allowOffline>
-                    <span>Actions</span>
-                    <ChevronDown className="h-4 w-4" aria-hidden="true" />
-                  </Button>
-                </MenuTrigger>
-                <MenuContent align="end" className="w-64">
-                  {actionItems.map((item) => {
-                    const Icon = item.icon;
-                    return (
-                      <MenuItem key={item.id} onSelect={() => openScoped(item.id)}>
-                        <Icon className="h-4 w-4 shrink-0 text-[var(--color-text-secondary)]" aria-hidden="true" />
-                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                        {item.badge ? (
-                          <span className="rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent-text)] tabular-nums">
-                            {item.badge}
-                          </span>
-                        ) : null}
-                      </MenuItem>
-                    );
-                  })}
-                </MenuContent>
-              </Menu>
+            {tabs.has("add") && activeTab !== "add" ? (
+              <Button type="button" onClick={() => navigateTab("add")} allowOffline>
+                <UserPlus className="h-4 w-4" aria-hidden="true" />
+                <span>Add student</span>
+              </Button>
             ) : null}
           </div>
         }
@@ -266,31 +210,35 @@ function MembersHubFrame({
 
       <nav aria-label="Students workspace sections" className="no-print min-w-0">
         <div ref={tabStripRef} className="tab-bar scroll-fade scrollbar-none flex-nowrap overflow-x-auto">
-          {primaryTabs.map((item) =>
-            item.href ? (
-              <Link key={item.key} href={item.href} className="tab-link shrink-0">
-                {item.label}
-              </Link>
-            ) : (
-              <button
-                key={item.key}
-                type="button"
-                aria-current={item.active ? "page" : undefined}
-                onClick={() => item.tab && openScoped(item.tab)}
-                className="tab-link shrink-0"
-              >
-                <span>{item.label}</span>
-                {item.badge ? (
-                  <>
-                    {" "}
-                    <span className="rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent-text)] tabular-nums">
-                      {item.badge}
-                    </span>
-                  </>
-                ) : null}
-              </button>
-            ),
-          )}
+          {primaryTabs.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              aria-current={item.active ? "page" : undefined}
+              onClick={() => item.tab && openScoped(item.tab)}
+              className="tab-link shrink-0"
+            >
+              <span>{item.label}</span>
+              {item.badge ? (
+                <>
+                  {" "}
+                  <span className="rounded-md bg-[var(--color-accent-soft)] px-1.5 py-0.5 text-xs font-semibold text-[var(--color-accent-text)] tabular-nums">
+                    {item.badge}
+                  </span>
+                </>
+              ) : null}
+            </button>
+          ))}
+          {linkedTabs.length > 0 ? (
+            <>
+              <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 self-center bg-[var(--color-border)]" />
+              {linkedTabs.map((item) => (
+                <Link key={item.key} href={item.href} className="tab-link shrink-0">
+                  {item.label}
+                </Link>
+              ))}
+            </>
+          ) : null}
         </div>
       </nav>
 
@@ -629,11 +577,11 @@ function ServerMembersContent() {
         />
       ) : (
         <>
-          <TableRegion label="Students table" className="hidden rounded-2xl border border-[var(--color-border)] glass-panel md:block">
+          <TableRegion label="Students table" density={memView.density} className="hidden rounded-2xl border border-[var(--color-border)] glass-panel md:block">
             <table className="data-table data-table-flush rounds-top">
               <thead>
                 <tr>
-                  <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Student</th>
+                  <th className={cn("col-sticky font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Student</th>
                   {!memView.hiddenColumns.includes("code") ? (
                     <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Code</th>
                   ) : null}
@@ -648,7 +596,7 @@ function ServerMembersContent() {
                   const cellPad = memView.density === "compact" ? "!py-2" : "!py-3.5";
                   return (
                     <tr key={m.id}>
-                      <td className={cellPad}>
+                      <td className={cn("col-sticky", cellPad)}>
                         <div className="flex items-center gap-3">
                           <Avatar name={m.displayName} />
                           <div className="min-w-0">
@@ -1053,11 +1001,11 @@ function DemoMembersContent() {
         />
       ) : (
         <>
-          <TableRegion label="Students table" className="hidden rounded-2xl border border-[var(--color-border)] glass-panel md:block">
+          <TableRegion label="Students table" density={memView.density} className="hidden rounded-2xl border border-[var(--color-border)] glass-panel md:block">
             <table className="data-table data-table-flush rounds-top">
               <thead>
                 <tr>
-                  <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Student</th>
+                  <th className={cn("col-sticky font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Student</th>
                   {!memView.hiddenColumns.includes("status") ? (
                     <th className={cn("font-medium", memView.density === "compact" ? "!py-2" : "!py-3")}>Status</th>
                   ) : null}
@@ -1082,7 +1030,7 @@ function DemoMembersContent() {
                   const cellPad = memView.density === "compact" ? "!py-2" : "!py-3.5";
                   return (
                     <tr key={m.id}>
-                      <td className={cellPad}>
+                      <td className={cn("col-sticky", cellPad)}>
                         <div className="flex items-center gap-3">
                           <Avatar name={`${m.firstName} ${m.lastName}`} />
                           <div className="min-w-0">

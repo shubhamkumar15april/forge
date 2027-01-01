@@ -7,12 +7,15 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Card, CardTitle } from "@/components/ui/card";
+import { SortableTh, useTableSort } from "@/components/ui/data-table-tools";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FilterBar, SearchField } from "@/components/ui/filter-bar";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { ListFooter, useShownRows } from "@/components/ui/list-footer";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Notice } from "@/components/ui/notice";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { invoicePaymentStatus, StatusBadge } from "@/components/ui/status-badge";
 import { SummaryCard } from "@/components/ui/summary-card";
 import { TableRegion } from "@/components/ui/table-region";
@@ -79,6 +82,7 @@ function ServerBillingView() {
   const [payments, setPayments] = useState<ServerPaymentRow[]>([]);
   const [nextPayCursor, setNextPayCursor] = useState<string | null>(null);
   const [loadingMorePay, setLoadingMorePay] = useState(false);
+  const [loadingBilling, setLoadingBilling] = useState(true);
   const [currency, setCurrency] = useState("INR");
   const [branchOutstandingMinor, setBranchOutstandingMinor] = useState<number | null>(null);
   const [recordingOpen, setRecordingOpen] = useState(false);
@@ -138,7 +142,10 @@ function ServerBillingView() {
         setCurrency(ov.data.currency);
         if (typeof ov.data.outstandingMinor === "number") setBranchOutstandingMinor(ov.data.outstandingMinor);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => {
+        if (active) setLoadingBilling(false);
+      });
     return () => {
       active = false;
     };
@@ -242,6 +249,18 @@ function ServerBillingView() {
     });
   }, [invoices, searchInv]);
 
+  const invoiceAccessors = useMemo(
+    () => ({
+      number: (inv: ServerInvoiceRow) => inv.number,
+      member: (inv: ServerInvoiceRow) => inv.memberName ?? inv.memberId,
+      issueDate: (inv: ServerInvoiceRow) => inv.issueDate,
+      status: (inv: ServerInvoiceRow) => inv.status,
+      amount: (inv: ServerInvoiceRow) => inv.totalMinor,
+    }),
+    [],
+  );
+  const { sort: invSort, toggleSort: toggleInvSort, sortedRows: sortedInvoices } = useTableSort(filteredInvoices, invoiceAccessors);
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -322,7 +341,9 @@ function ServerBillingView() {
           />
         </FilterBar>
 
-        {filteredInvoices.length === 0 ? (
+        {loadingBilling && invoices.length === 0 ? (
+          <SkeletonRows label="invoices" rows={5} avatar />
+        ) : filteredInvoices.length === 0 ? (
           <EmptyState
             icon={FileText}
             title="No invoices match this filter."
@@ -334,18 +355,24 @@ function ServerBillingView() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Invoice</th>
-                    <th>Student</th>
-                    {!bilView.hiddenColumns.includes("issueDate") ? <th className="cell-wide">Issue date</th> : null}
-                    {!bilView.hiddenColumns.includes("status") ? <th>Status</th> : null}
-                    {!bilView.hiddenColumns.includes("amount") ? <th className="text-right">Amount</th> : null}
+                    <SortableTh column="number" label="Invoice" sort={invSort} onToggle={toggleInvSort} className="col-sticky" />
+                    <SortableTh column="member" label="Student" sort={invSort} onToggle={toggleInvSort} />
+                    {!bilView.hiddenColumns.includes("issueDate") ? (
+                      <SortableTh column="issueDate" label="Issue date" sort={invSort} onToggle={toggleInvSort} className="cell-wide" />
+                    ) : null}
+                    {!bilView.hiddenColumns.includes("status") ? (
+                      <SortableTh column="status" label="Status" sort={invSort} onToggle={toggleInvSort} />
+                    ) : null}
+                    {!bilView.hiddenColumns.includes("amount") ? (
+                      <SortableTh column="amount" label="Amount" sort={invSort} onToggle={toggleInvSort} align="right" />
+                    ) : null}
                     <th className="text-right">
                       <span className="sr-only">Actions</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredInvoices.map((inv) => {
+                  {sortedInvoices.map((inv) => {
                     const memberName = inv.memberName
                       ? inv.memberCode
                         ? `${inv.memberName} (${inv.memberCode})`
@@ -355,7 +382,7 @@ function ServerBillingView() {
                     const invBadge = invoicePaymentStatus(inv.status, inv.outstandingMinor);
                     return (
                       <tr key={inv.id} className="stack-row">
-                        <td className={cn("cell-detail", cellPad)}>
+                        <td className={cn("cell-detail col-sticky", cellPad)}>
                           <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-[var(--color-text-primary)]">
                             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]">
                               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -415,7 +442,9 @@ function ServerBillingView() {
             <span>Record payment</span>
           </Button>
         </div>
-        {payments.length === 0 ? (
+        {loadingBilling && payments.length === 0 ? (
+          <SkeletonRows label="payments" rows={4} avatar />
+        ) : payments.length === 0 ? (
           <EmptyState icon={Wallet} title="No payments recorded yet." description="Record a desk payment to see receipts and allocations here." />
         ) : (
           <>
@@ -481,15 +510,13 @@ function ServerBillingView() {
 
           <div>
             <label htmlFor="bil-pay-amt" className="mb-1 block text-xs font-medium">Amount ({currency})</label>
-            <input
+            <MoneyInput
               id="bil-pay-amt"
-              type="number"
-              min="1"
-              step="0.01"
               required
+              symbol={currency === "INR" ? "₹" : ""}
               value={amountRupees}
-              onChange={(e) => setAmountRupees(e.target.value)}
-              className="field field-sm w-full min-w-0 tabular-nums"
+              onValueChange={setAmountRupees}
+              className="field-sm"
             />
           </div>
 
@@ -582,6 +609,27 @@ function DemoBillingView() {
   const { rows: visibleInvoices, footer: invoiceFooter } = useShownRows(filteredInvoices, Math.max(1, bilView.pageSize));
   const { rows: visiblePayments, footer: paymentFooter } = useShownRows(state.payments, Math.max(1, bilView.pageSize));
 
+  const demoInvAccessors = useMemo(
+    () => ({
+      number: (inv: (typeof visibleInvoices)[number]) => inv.number,
+      member: (inv: (typeof visibleInvoices)[number]) => {
+        const m = state.members.find((x) => x.id === inv.memberId);
+        return m ? `${m.firstName} ${m.lastName}` : inv.memberId;
+      },
+      issueDate: (inv: (typeof visibleInvoices)[number]) => inv.issueDate,
+      status: (inv: (typeof visibleInvoices)[number]) => inv.status,
+      amount: (inv: (typeof visibleInvoices)[number]) => {
+        const outstanding = getInvoiceOutstandingMinor(inv.id);
+        return outstanding > 0 ? outstanding : inv.totalMinor;
+      },
+    }),
+    [getInvoiceOutstandingMinor, state.members],
+  );
+  const { sort: demoInvSort, toggleSort: toggleDemoInvSort, sortedRows: sortedDemoInvoices } = useTableSort(
+    visibleInvoices,
+    demoInvAccessors,
+  );
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -666,25 +714,31 @@ function DemoBillingView() {
               <table className="data-table">
                 <thead>
                   <tr>
-                    <th>Invoice</th>
-                    <th>Student</th>
-                    {!bilView.hiddenColumns.includes("issueDate") ? <th className="cell-wide">Issue date</th> : null}
-                    {!bilView.hiddenColumns.includes("status") ? <th>Status</th> : null}
-                    {!bilView.hiddenColumns.includes("amount") ? <th className="text-right">Amount</th> : null}
+                    <SortableTh column="number" label="Invoice" sort={demoInvSort} onToggle={toggleDemoInvSort} className="col-sticky" />
+                    <SortableTh column="member" label="Student" sort={demoInvSort} onToggle={toggleDemoInvSort} />
+                    {!bilView.hiddenColumns.includes("issueDate") ? (
+                      <SortableTh column="issueDate" label="Issue date" sort={demoInvSort} onToggle={toggleDemoInvSort} className="cell-wide" />
+                    ) : null}
+                    {!bilView.hiddenColumns.includes("status") ? (
+                      <SortableTh column="status" label="Status" sort={demoInvSort} onToggle={toggleDemoInvSort} />
+                    ) : null}
+                    {!bilView.hiddenColumns.includes("amount") ? (
+                      <SortableTh column="amount" label="Amount" sort={demoInvSort} onToggle={toggleDemoInvSort} align="right" />
+                    ) : null}
                     <th className="text-right">
                       <span className="sr-only">Actions</span>
                     </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {visibleInvoices.map((inv) => {
+                  {sortedDemoInvoices.map((inv) => {
                     const member = state.members.find((m) => m.id === inv.memberId);
                     const outstanding = getInvoiceOutstandingMinor(inv.id);
                     const cellPad = bilView.density === "compact" ? "!py-2" : "";
                     const invBadge = invoicePaymentStatus(inv.status, outstanding);
                     return (
                       <tr key={inv.id} className="stack-row">
-                        <td className={cn("cell-detail", cellPad)}>
+                        <td className={cn("cell-detail col-sticky", cellPad)}>
                           <span className="inline-flex items-center gap-2 font-mono text-xs font-semibold text-[var(--color-text-primary)]">
                             <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[var(--color-bg-subtle)] text-[var(--color-text-secondary)]">
                               <FileText className="h-3.5 w-3.5" aria-hidden="true" />
@@ -806,15 +860,13 @@ function DemoBillingView() {
 
           <div>
             <label htmlFor="demo-bil-pay-amt" className="mb-1 block text-xs font-medium">Amount ({state.branch.currency})</label>
-            <input
+            <MoneyInput
               id="demo-bil-pay-amt"
-              type="number"
-              min="1"
-              step="0.01"
               required
+              symbol={state.branch.currency === "INR" ? "₹" : ""}
               value={amountRupees}
-              onChange={(e) => setAmountRupees(e.target.value)}
-              className="field field-sm w-full min-w-0 tabular-nums"
+              onValueChange={setAmountRupees}
+              className="field-sm"
             />
           </div>
 

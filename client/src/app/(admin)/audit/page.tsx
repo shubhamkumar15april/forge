@@ -1,12 +1,14 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
+import { SortableTh, useTableSort } from "@/components/ui/data-table-tools";
 import { NoMatches } from "@/components/ui/empty-state";
 import { FilterBar, FilterSelect, SearchField } from "@/components/ui/filter-bar";
 import { ListFooter } from "@/components/ui/list-footer";
 import { Notice } from "@/components/ui/notice";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { TableRegion } from "@/components/ui/table-region";
 import { ApiProblemError, useSession } from "@/lib/auth/session-context";
 import { ViewCustomizer } from "@/components/layout/section-customizer";
@@ -61,7 +63,19 @@ export default function AuditPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+
+  const auditAccessors = useMemo(
+    () => ({
+      occurredAt: (row: AuditRow) => row.occurredAt,
+      actorRole: (row: AuditRow) => row.actorRole,
+      action: (row: AuditRow) => row.action,
+      entity: (row: AuditRow) => `${row.entityType}:${row.entityId}`,
+    }),
+    [],
+  );
+  const { sort: auditSort, toggleSort: toggleAuditSort, sortedRows: sortedAudit } = useTableSort(items, auditAccessors);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
@@ -100,6 +114,9 @@ export default function AuditPage() {
       })
       .catch((err) => {
         if (active) setError(err instanceof ApiProblemError ? err.message : "Audit log requires Super admin role.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
       });
     return () => {
       active = false;
@@ -187,8 +204,10 @@ export default function AuditPage() {
         </FilterSelect>
       </FilterBar>
 
-      <Card className="space-y-4">
-        {items.length === 0 ? (
+      <Card className="print-document space-y-4">
+        {loading && items.length === 0 ? (
+          <SkeletonRows label="audit entries" rows={6} />
+        ) : items.length === 0 ? (
           <NoMatches
             what="audit entries"
             active={filtersActive}
@@ -197,23 +216,27 @@ export default function AuditPage() {
             more={Boolean(nextCursor)}
           />
         ) : (
-          <TableRegion label="Immutable audit log table">
+          <TableRegion label="Immutable audit log table" density={audView.density}>
             <table className="data-table w-full text-left text-xs sm:text-sm">
               <thead>
                 <tr>
-                  <th>Occurred</th>
-                  {!audView.hiddenColumns.includes("actor") ? <th>Actor Role</th> : null}
-                  <th>Action</th>
-                  {!audView.hiddenColumns.includes("entity") ? <th>Entity</th> : null}
+                  <SortableTh column="occurredAt" label="Occurred" sort={auditSort} onToggle={toggleAuditSort} className="col-sticky" />
+                  {!audView.hiddenColumns.includes("actor") ? (
+                    <SortableTh column="actorRole" label="Actor Role" sort={auditSort} onToggle={toggleAuditSort} />
+                  ) : null}
+                  <SortableTh column="action" label="Action" sort={auditSort} onToggle={toggleAuditSort} />
+                  {!audView.hiddenColumns.includes("entity") ? (
+                    <SortableTh column="entity" label="Entity" sort={auditSort} onToggle={toggleAuditSort} />
+                  ) : null}
                   {!audView.hiddenColumns.includes("metadata") ? <th>Metadata</th> : null}
                 </tr>
               </thead>
               <tbody>
-                {items.map((row) => {
+                {sortedAudit.map((row) => {
                   const pad = audView.density === "compact" ? "py-1.5" : "py-2.5";
                   return (
                     <tr key={row.id} className="stack-row">
-                      <td data-label="Occurred" className={cn("font-mono text-xs whitespace-nowrap tabular-nums", pad)}>
+                      <td data-label="Occurred" className={cn("col-sticky font-mono text-xs whitespace-nowrap tabular-nums", pad)}>
                         {row.occurredAt.slice(0, 19).replace("T", " ")}
                       </td>
                       {!audView.hiddenColumns.includes("actor") ? (

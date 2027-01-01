@@ -55,12 +55,12 @@
   --backdrop-secondary-strength: 80%;
   --glass-filter: blur(24px) saturate(180%);
   /* The light glass catches: a line along a card's top, and, on the bars, a rim lit from one corner and a wash. */
-  --glass-sheen: color-mix(in srgb, white 90%, transparent);
-  --glass-edge: color-mix(in srgb, white 95%, transparent);
-  --glass-wash: linear-gradient(150deg, color-mix(in srgb, white 45%, transparent), transparent 45%);
+  --glass-sheen: color-mix(in srgb, white 85%, transparent);
+  --glass-edge: color-mix(in srgb, white 72%, transparent);
+  --glass-wash: linear-gradient(150deg, color-mix(in srgb, white 30%, transparent), transparent 45%);
   --glass-shadow:
-    0 1px 2px color-mix(in srgb, var(--color-scrim) 4%, transparent),
-    0 10px 28px -18px color-mix(in srgb, var(--color-scrim) 22%, transparent);
+    0 1px 2px color-mix(in srgb, var(--color-scrim) 5%, transparent),
+    0 10px 26px -18px color-mix(in srgb, var(--color-scrim) 20%, transparent);
   --color-accent-soft: color-mix(in srgb, var(--color-accent-tint) var(--accent-tint-opacity), transparent);
   /* One light, above the page: it colours the bars and fades out before the content, which stays calm. */
   --glass-backdrop:
@@ -124,10 +124,12 @@ html.dark {
   --accent-tint-opacity: 20%;
   --backdrop-primary-strength: 62%;
   --backdrop-secondary-strength: 50%;
-  --glass-sheen: color-mix(in srgb, white 6%, transparent);
-  --glass-edge: color-mix(in srgb, white 34%, transparent);
-  --glass-wash: linear-gradient(150deg, color-mix(in srgb, white 5%, transparent), transparent 45%);
-  --glass-shadow: 0 10px 28px -18px color-mix(in srgb, var(--color-scrim) 90%, transparent);
+  --glass-sheen: color-mix(in srgb, white 5%, transparent);
+  --glass-edge: color-mix(in srgb, white 14%, transparent);
+  --glass-wash: linear-gradient(150deg, color-mix(in srgb, white 3%, transparent), transparent 45%);
+  --glass-shadow:
+    0 1px 2px color-mix(in srgb, var(--color-scrim) 40%, transparent),
+    0 12px 30px -18px color-mix(in srgb, var(--color-scrim) 85%, transparent);
 }
 
 @layer components {
@@ -144,6 +146,18 @@ html.dark {
     line-height: 1.25rem;
     text-overflow: ellipsis;
     color: var(--color-text-primary);
+    transition: border-color 150ms ease, box-shadow 150ms ease, background-color 150ms ease;
+  }
+
+  .field:hover:not(:disabled):not(:focus):not([aria-invalid="true"]) {
+    border-color: color-mix(in srgb, var(--color-border-strong) 72%, var(--color-text-secondary));
+  }
+
+  .field:focus-visible:not([aria-invalid="true"]),
+  :is(input, select, textarea).field:focus:not([aria-invalid="true"]) {
+    outline: 2px solid transparent;
+    border-color: var(--color-accent);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 22%, transparent);
   }
 
   textarea.field {
@@ -154,6 +168,7 @@ html.dark {
   :is(input, select, textarea)[aria-invalid="true"] {
     border-color: var(--color-danger);
     outline-color: var(--color-danger);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-danger) 18%, transparent);
   }
 
   .field-error {
@@ -168,9 +183,13 @@ html.dark {
   select:not([multiple]):not(.appearance-none) {
     appearance: none;
     padding-right: 2.25rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%237c889b' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%234F5A6E' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.625rem center;
+  }
+
+  html.dark select:not([multiple]):not(.appearance-none) {
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%239BA7B9' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4 6 4 4 4-4'/%3E%3C/svg%3E");
   }
 
   select:not([multiple]).select-compact {
@@ -209,8 +228,10 @@ html.dark {
     font-size: 0.75rem;
     line-height: 1rem;
     font-weight: 500;
+    letter-spacing: 0.015em;
     white-space: nowrap;
     color: var(--color-text-secondary);
+    border-bottom-color: var(--color-border-strong);
   }
 
   /* A date or an amount never breaks over two lines. */
@@ -220,6 +241,7 @@ html.dark {
 
   .data-table tr > * {
     border-bottom: 1px solid var(--color-border);
+    transition: background-color 120ms ease;
   }
 
   .data-table tbody:last-child tr:last-child > * {
@@ -244,6 +266,27 @@ html.dark {
     top: var(--sticky-top);
     z-index: 2;
     background-color: var(--color-bg-surface);
+  }
+
+  /* Keep the primary identifier column pinned while wide tables scroll horizontally. */
+  .table-region .data-table .col-sticky {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background-color: var(--color-bg-surface);
+  }
+
+  .table-region .data-table thead .col-sticky {
+    z-index: 3;
+  }
+
+  .table-region[data-edges="left"] .data-table .col-sticky,
+  .table-region[data-edges="both"] .data-table .col-sticky {
+    box-shadow: 4px 0 10px -8px color-mix(in srgb, var(--color-scrim) 35%, transparent);
+  }
+
+  .table-region[data-density="compact"] .data-table :is(th, td) {
+    padding-block: 0.375rem;
   }
 
   [role="dialog"] {
@@ -381,12 +424,9 @@ html.dark {
       display: flex;
       min-width: 0;
       flex: 1 1 0%;
+      flex-wrap: wrap;
       align-items: center;
       gap: 0.5rem;
-      margin: -4px;
-      padding: 4px;
-      overflow-x: auto;
-      scrollbar-width: none;
     }
 
     .search-field ~ .filter-strip {
@@ -472,8 +512,8 @@ html.dark {
     min-width: 0;
     flex-wrap: wrap;
     align-items: center;
-    gap: 0.5rem;
-    border-bottom: 1px solid var(--color-border-strong);
+    gap: 0.25rem;
+    border-bottom: 1px solid var(--color-border);
     --color-text-secondary: var(--color-text-on-canvas);
   }
 
@@ -505,9 +545,10 @@ html.dark {
   .tab-link::after {
     position: absolute;
     inset: auto 0.875rem 0;
-    height: 3px;
-    border-radius: 3px 3px 0 0;
+    height: 2px;
+    border-radius: 2px 2px 0 0;
     background-color: transparent;
+    transition: background-color 150ms ease;
     content: "";
   }
 
@@ -610,13 +651,17 @@ html.dark {
     background-color: var(--color-accent);
     color: var(--color-accent-ink);
     box-shadow:
-      inset 0 1px 0 rgb(255 255 255 / 0.24),
-      0 1px 2px rgb(15 23 42 / 0.16),
-      0 8px 18px -10px var(--color-accent);
+      inset 0 1px 0 rgb(255 255 255 / 0.18),
+      0 1px 2px rgb(15 23 42 / 0.14),
+      0 6px 14px -10px var(--color-accent);
   }
 
   .accent-button:hover {
     background-color: var(--color-accent-hover);
+  }
+
+  .accent-button:active:not(:disabled) {
+    transform: translateY(0.5px);
   }
 
   .stat-strip {
@@ -753,6 +798,12 @@ html.dark {
     .skeleton {
       border: 1px solid;
     }
+
+    select:not([multiple]):not(.appearance-none) {
+      appearance: auto;
+      background-image: none;
+      padding-right: 0.75rem;
+    }
   }
 }
 
@@ -843,7 +894,12 @@ html.dark {
   input::placeholder,
   textarea::placeholder {
     color: var(--color-text-secondary);
-    opacity: 0.92;
+    opacity: 0.72;
+  }
+
+  ::selection {
+    background-color: color-mix(in srgb, var(--color-accent) 24%, transparent);
+    color: var(--color-text-primary);
   }
 
   input[type="checkbox"],

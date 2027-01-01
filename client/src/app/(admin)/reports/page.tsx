@@ -200,7 +200,7 @@ export default function ReportsPage() {
             />
           </div>
         </div>
-        <div className="mt-4 flex flex-wrap gap-2">
+        <div className="no-print mt-4 flex flex-wrap gap-2">
           <Button type="button" loading={loadingReport} onClick={() => void runReport()}>
             Refresh report
           </Button>
@@ -215,7 +215,7 @@ export default function ReportsPage() {
       {!result && !error ? (
         <SkeletonLines label="Generating report" lines={6} />
       ) : result ? (
-        <Card className="space-y-4">
+        <Card className="print-document space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <CardTitle>{REPORT_OPTIONS.find((x) => x.id === reportName)?.label ?? reportName}</CardTitle>
             {rows && rows.length > rptView.pageSize ? (

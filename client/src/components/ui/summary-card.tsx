@@ -52,7 +52,7 @@ export function SummaryCard({
   );
   const frame = cn(
     "glass-panel block min-w-0 rounded-2xl border border-[var(--color-border)] p-4",
-    href && "transition-colors hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)]",
+    href && "transition-[border-color,background-color,box-shadow,transform] duration-150 hover:-translate-y-px hover:border-[var(--color-border-strong)] hover:bg-[var(--color-bg-hover)]",
     className,
   );
   return href ? (

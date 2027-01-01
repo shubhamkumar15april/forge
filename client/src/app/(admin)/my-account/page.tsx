@@ -4,6 +4,7 @@ import React from "react";
 import Link from "next/link";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
+import { Notice } from "@/components/ui/notice";
 import { AccountSecurityPanels } from "@/components/settings/account-security-panels";
 import { useSession } from "@/lib/auth/session-context";
 
@@ -25,12 +26,12 @@ export default function MyAccountPage() {
       />
 
       {mustChangePassword ? (
-        <div role="alert" className="rounded-lg border border-[var(--color-warning)]/40 bg-[var(--color-warning-bg)] p-4 text-sm text-[var(--color-warning-text)]">
-          <p className="font-semibold">Temporary password change required</p>
-          <p className="mt-1 text-xs">
+        <Notice tone="warning">
+          <span className="block font-semibold">Temporary password change required</span>
+          <span className="mt-1 block text-xs">
             You must set a new password (12+ characters) before accessing other Forge screens.
-          </p>
-        </div>
+          </span>
+        </Notice>
       ) : null}
 
       <AccountSecurityPanels />

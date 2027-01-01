@@ -28,6 +28,7 @@ import { Notice } from "@/components/ui/notice";
 import { SkeletonLines } from "@/components/ui/skeleton";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Toast } from "@/components/ui/toast";
+import { UnsavedBar } from "@/components/ui/unsaved-bar";
 import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import { AccountSecurityPanels } from "@/components/settings/account-security-panels";
 import { BiometricSettingsPanel } from "@/components/settings/biometric-settings-panel";
@@ -107,7 +108,7 @@ const SECTION_META: Record<
   },
   integrations: {
     title: "Integrations Settings",
-    subtitle: "Payment providers, messaging channels, biometric devices, and accounting exports",
+    subtitle: "Payment providers, messaging channels, and biometric devices",
     href: "/settings/integrations",
   },
   team: {
@@ -384,7 +385,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
     desk: "academy desk layout dashboard sections order kpi overview active students members attendance revenue outstanding quick actions shortcuts",
     appearance:
       "appearance branding brand name academy logo upload logo colours colors theme color mode dark light system obsidian studio accent palette custom colors hex liquid glass transparency background surface border status tagline add student role presets sidebar modules pins navigation menu reset branch default",
-    integrations: "integrations payments sms whatsapp email biometric access control accounting xero quickbooks not connected",
+    integrations: "integrations payments sms whatsapp email biometric access control not connected",
     team: "team compliance staff accounts roles csv import audit log retention privacy gdpr reconciliation",
     account: "account security password passphrase totp mfa two-factor recovery codes sign out session",
   };
@@ -438,7 +439,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
               {
                 id: "integrations" as const,
                 label: "Integrations",
-                description: "Payments, SMS, biometrics & accounting",
+                description: "Payments, SMS & biometrics",
                 icon: Plug,
               },
               {
@@ -699,14 +700,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                   to customize your workspace in Demo Mode.
                 </p>
               ) : !data && !error ? (
-                <div role="status" className="space-y-3" aria-busy="true" aria-label="Loading branch settings">
-                  <div className="h-11 animate-pulse rounded-md bg-[var(--color-bg-subtle)]" />
-                  <div className="grid gap-3 sm:grid-cols-2">
-                    <div className="h-11 animate-pulse rounded-md bg-[var(--color-bg-subtle)]" />
-                    <div className="h-11 animate-pulse rounded-md bg-[var(--color-bg-subtle)]" />
-                  </div>
-                  <div className="h-36 animate-pulse rounded-xl bg-[var(--color-bg-subtle)]" />
-                </div>
+                <SkeletonLines label="branch settings" lines={5} />
               ) : (
                 <form onSubmit={handleSave} onChange={branchEditMode.markDirty} className="space-y-4">
                   <fieldset disabled={!branchEditMode.on || user?.role !== "owner"} className="space-y-4">
@@ -721,7 +715,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                         value={name}
                         onChange={(e) => setName(e.target.value)}
                         disabled={user?.role !== "owner"}
-                        className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-sm"
+                        className="field"
                       />
                     </div>
                     <div>
@@ -733,7 +727,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                         value={timeZone}
                         onChange={(e) => setTimeZone(e.target.value)}
                         disabled={user?.role !== "owner"}
-                        className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-sm"
+                        className="field"
                       />
                     </div>
                     <div>
@@ -745,7 +739,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                         value={defaultCountryCode}
                         onChange={(e) => setDefaultCountryCode(e.target.value)}
                         disabled={user?.role !== "owner"}
-                        className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-sm"
+                        className="field"
                       />
                     </div>
                     <div>
@@ -758,7 +752,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                         value={currency}
                         onChange={(e) => setCurrency(e.target.value.toUpperCase())}
                         disabled={user?.role !== "owner"}
-                        className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 font-mono text-sm uppercase"
+                        className="field font-mono uppercase"
                       />
                     </div>
                     <div>
@@ -770,7 +764,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                         value={fyStartMonth}
                         onChange={(e) => setFyStartMonth(Number(e.target.value))}
                         disabled={user?.role !== "owner"}
-                        className="min-h-11 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 py-2 text-sm"
+                        className="field"
                       >
                         {MONTHS.map((m, idx) => (
                           <option key={m} value={idx + 1}>
@@ -887,21 +881,14 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                   {user?.role === "owner" ? (
                     branchEditMode.on ? (
                       branchEditMode.dirty ? (
-                        <div
-                          role="region"
-                          aria-label="Unsaved branch settings bar"
-                          className="no-print sticky bottom-2 z-20 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-4 py-2.5 shadow-lg max-lg:bottom-20"
-                        >
-                          <span className="text-xs font-medium text-[var(--color-text-secondary)]">Unsaved branch changes</span>
-                          <div className="flex items-center gap-2">
-                            <Button type="button" size="sm" variant="secondary" onClick={() => branchEditMode.request(false)}>
-                              Discard
-                            </Button>
-                            <Button type="submit" size="sm" loading={savingSettings}>
-                              Save branch settings &amp; policies
-                            </Button>
-                          </div>
-                        </div>
+                        <UnsavedBar
+                          dirty={branchEditMode.dirty}
+                          ariaLabel="Unsaved branch settings bar"
+                          message="Unsaved branch changes"
+                          saveLabel="Save branch settings & policies"
+                          saving={savingSettings}
+                          onDiscard={() => branchEditMode.request(false)}
+                        />
                       ) : (
                         <div className="flex flex-wrap items-center gap-2">
                           <Button type="submit" loading={savingSettings}>Save branch settings &amp; policies</Button>
@@ -997,7 +984,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                             placeholder="e.g. Forge Downtown"
                             value={newBranchName}
                             onChange={(e) => setNewBranchName(e.target.value)}
-                            className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm"
+                            className="field field-sm"
                           />
                         </div>
                         <div>
@@ -1008,7 +995,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                             id="new-loc-tz"
                             value={newBranchTimeZone}
                             onChange={(e) => setNewBranchTimeZone(e.target.value)}
-                            className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 text-sm"
+                            className="field field-sm"
                           />
                         </div>
                         <div>
@@ -1020,7 +1007,7 @@ function SettingsHubInner({ initialSection }: { initialSection?: string }) {
                             maxLength={3}
                             value={newBranchCurrency}
                             onChange={(e) => setNewBranchCurrency(e.target.value.toUpperCase())}
-                            className="min-h-10 w-full rounded-md border border-[var(--color-border-strong)] bg-[var(--color-bg-surface)] px-3 font-mono text-sm uppercase"
+                            className="field field-sm font-mono uppercase"
                           />
                         </div>
                       </div>

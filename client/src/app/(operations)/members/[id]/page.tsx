@@ -7,6 +7,8 @@ import { CreditCard } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { EditModeSwitch, useEditMode } from "@/components/ui/edit-mode";
+import { MoneyInput } from "@/components/ui/money-input";
+import { Notice } from "@/components/ui/notice";
 import { SkeletonLines } from "@/components/ui/skeleton";
 import { Toast } from "@/components/ui/toast";
 import { GuardiansPanel } from "@/components/members/guardians-panel";
@@ -245,11 +247,7 @@ function ServerMemberDetailView({ id }: { id: string }) {
     return (
       <div className="space-y-4">
         <PageHeader title="Student not found" backHref="/members" backLabel="Students" />
-        <Card>
-          <p role="alert" className="text-sm text-[var(--color-danger-text)]">
-            {loadError}
-          </p>
-        </Card>
+        <Notice tone="error">{loadError}</Notice>
       </div>
     );
   }
@@ -457,15 +455,13 @@ function ServerMemberDetailView({ id }: { id: string }) {
                 <label htmlFor="prof-pay-amt" className="mb-1 block text-xs font-medium">
                   Amount ({profile.currency})
                 </label>
-                <input
+                <MoneyInput
                   id="prof-pay-amt"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
                   required
+                  symbol={profile.currency === "INR" ? "₹" : ""}
                   value={payMajor}
-                  onChange={(e) => setPayMajor(e.target.value)}
-                  className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm tabular-nums"
+                  onValueChange={setPayMajor}
+                  className="field-sm"
                 />
               </div>
               <PaymentDetailsFields idPrefix="prof-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-3" />
@@ -778,14 +774,6 @@ function ServerMemberDetailView({ id }: { id: string }) {
               </div>
             </div>
           ) : null}
-
-          {user?.role === "owner" && profile.status !== "anonymized" ? (
-            <div className="border-t border-[var(--color-border)] pt-3">
-              <Button type="button" variant="danger" disabled={busyAction} onClick={() => setDeleteOpen(true)}>
-                Delete student
-              </Button>
-            </div>
-          ) : null}
         </Card>
 
         <div className="space-y-4">
@@ -865,6 +853,19 @@ function ServerMemberDetailView({ id }: { id: string }) {
               </ul>
             ) : null}
           </Card>
+          {user?.role === "owner" && profile.status !== "anonymized" ? (
+            <Card className="flex flex-wrap items-center justify-between gap-3 border-[var(--color-danger)]/35">
+              <div>
+                <CardTitle className="text-sm text-[var(--color-danger-text)]">Danger zone</CardTitle>
+                <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                  Removes personal details for this student while keeping financial records intact.
+                </p>
+              </div>
+              <Button type="button" variant="danger" size="sm" disabled={busyAction} onClick={() => setDeleteOpen(true)}>
+                Delete student
+              </Button>
+            </Card>
+          ) : null}
         </div>
       </div>
 
@@ -1299,15 +1300,13 @@ function DemoMemberDetailView({ id }: { id: string }) {
                 <label htmlFor="demo-prof-pay-amt" className="mb-1 block text-xs font-medium">
                   Amount ({state.branch.currency})
                 </label>
-                <input
+                <MoneyInput
                   id="demo-prof-pay-amt"
-                  type="number"
-                  step="0.01"
-                  min="0.01"
                   required
+                  symbol={state.branch.currency === "INR" ? "₹" : ""}
                   value={payMajor}
-                  onChange={(e) => setPayMajor(e.target.value)}
-                  className="min-h-10 w-full rounded border border-[var(--color-border)] px-2.5 text-sm tabular-nums"
+                  onValueChange={setPayMajor}
+                  className="field-sm"
                 />
               </div>
               <PaymentDetailsFields idPrefix="demo-prof-pay" value={details} onChange={setDetails} noteClassName="sm:col-span-3" />
@@ -1327,11 +1326,6 @@ function DemoMemberDetailView({ id }: { id: string }) {
       {member.status !== "anonymized" ? (
         <StudentDetailsCard studentId={member.id} version={1} details={{ ...member, discountLeft: member.discountTimes }} currency={state.branch.currency}
           today={state.todayGymDay} canEdit={false} showDiscount onSaved={() => undefined} />
-      ) : null}
-      {state.activeRole === "owner" && member.status !== "anonymized" ? (
-        <div className="flex justify-end">
-          <Button type="button" variant="danger" onClick={() => setDeleteOpen(true)}>Delete student</Button>
-        </div>
       ) : null}
       <ConfirmDialog
         open={deleteOpen}
@@ -1557,6 +1551,19 @@ function DemoMemberDetailView({ id }: { id: string }) {
               </ul>
             ) : null}
           </Card>
+          {state.activeRole === "owner" && member.status !== "anonymized" ? (
+            <Card className="flex flex-wrap items-center justify-between gap-3 border-[var(--color-danger)]/35">
+              <div>
+                <CardTitle className="text-sm text-[var(--color-danger-text)]">Danger zone</CardTitle>
+                <p className="mt-0.5 text-xs text-[var(--color-text-secondary)]">
+                  Removes personal details for this student while keeping financial records intact.
+                </p>
+              </div>
+              <Button type="button" variant="danger" size="sm" onClick={() => setDeleteOpen(true)}>
+                Delete student
+              </Button>
+            </Card>
+          ) : null}
         </div>
       </div>
 

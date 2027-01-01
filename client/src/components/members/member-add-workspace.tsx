@@ -3,19 +3,23 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CheckCircle2, Search, ShieldAlert, UserPlus } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Search, ShieldAlert } from "lucide-react";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { FORM_WIDE, OptionalSection } from "@/components/ui/form-section";
+import { MoneyInput } from "@/components/ui/money-input";
+import { Notice } from "@/components/ui/notice";
+import { RequiredMark } from "@/components/ui/required-mark";
 import { WholeNumberInput } from "@/components/ui/whole-number-input";
 import { MemberStatusBadge } from "@/components/members/member-status-badge";
 import { NEW_STUDENT_CHOICES, NewStudentOptions, rememberLoginResult } from "@/components/members/new-student-options";
-import { EMPTY_PROFILE, Field, PictureField, profileBody, ProfileFields } from "@/components/members/student-fields";
+import { EMPTY_PROFILE, PictureField, profileBody } from "@/components/members/student-fields";
 import { CollectPaymentDialog, type NewInvoice } from "@/components/billing/collect-payment-dialog";
 import { errorText, feeText, inputClass } from "@/components/batches/shared";
 import { can } from "@/lib/access/permissions";
 import { branchDay } from "@/lib/branch-day";
 import { formatMoneyMinor } from "@/lib/format";
-import { oneYearAfter, uploadStudentFile } from "@/lib/students/profile";
+import { ageFrom, GENDERS, MARITAL_STATUSES, oneYearAfter, RELATIONS, uploadStudentFile } from "@/lib/students/profile";
 import type { BatchSummary } from "@/lib/dance/dance-api";
 import { useDanceApi } from "@/lib/dance/dance-api";
 import { useDemoStore } from "@/demo/demo-store";
@@ -56,12 +60,30 @@ function normalizeDigits(raw: string): string {
   return raw.replace(/\D+/g, "");
 }
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function FormField({
+  id,
+  label,
+  required = false,
+  hint,
+  className = "",
+  children,
+}: {
+  id: string;
+  label: string;
+  required?: boolean;
+  hint?: string;
+  className?: string;
+  children: React.ReactNode;
+}) {
   return (
-    <fieldset>
-      <legend className="mb-3 text-sm font-bold">{title}</legend>
-      <div className="grid gap-4 sm:grid-cols-2">{children}</div>
-    </fieldset>
+    <div className={className}>
+      <label htmlFor={id} className="mb-1 block text-xs font-medium">
+        {label}
+        {required ? <RequiredMark /> : null}
+      </label>
+      {children}
+      {hint ? <p className="mt-1 text-xs text-[var(--color-text-secondary)]">{hint}</p> : null}
+    </div>
   );
 }
 
@@ -313,6 +335,13 @@ export function MemberAddWorkspace({
 
   const matches = demo ? demoMatches : hasAnyDraftInput ? serverMatches : [];
   const hasPhoneConflict = matches.some((m) => m.phoneConflict);
+  const age = ageFrom(profile.dateOfBirth, today);
+  const setProfilePatch = (patch: Partial<typeof profile>) => setProfile((current) => ({ ...current, ...patch }));
+  const hasDiscountOrAdmission = off > 0 || admissionMinor > 0;
+  const hasPictures = Boolean(photo || document1 || document2);
+  const hasPersonalDetails = Boolean(profile.dateOfBirth || profile.address.trim());
+  const hasEmergencyContact = Boolean(profile.emergencyContact.trim());
+  const hasNotes = Boolean(notes.trim());
 
   const problem = () => {
     if (!firstName.trim() || !lastName.trim()) return "Enter the student's first and last name.";
@@ -424,145 +453,222 @@ export function MemberAddWorkspace({
 
   return (
     <div className="space-y-5">
-      <Card>
-        <div className="mb-4 flex items-center gap-2.5">
-          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--color-accent-soft)] text-[var(--color-accent-text)]">
-            <UserPlus className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <div>
-            <CardTitle>New student registration</CardTitle>
-            <p className="text-xs text-[var(--color-text-secondary)]">Fields marked * are needed. The student ID is given automatically.</p>
-          </div>
-        </div>
-
-        <form onSubmit={handleSubmit} noValidate onChange={() => setError(null)} className="space-y-6">
-          <Section title="Student">
-            <PictureField id="photo" label="Profile photo (optional)" file={photo} onChange={setPhoto} />
-            <div className="hidden sm:block" />
-            <Field id="first-name" label="First name" required>
-              <input id="first-name" required value={firstName} onChange={(e) => setFirstName(e.target.value)} className={inputClass} />
-            </Field>
-            <Field id="last-name" label="Last name" required>
-              <input id="last-name" required value={lastName} onChange={(e) => setLastName(e.target.value)} className={inputClass} />
-            </Field>
-            <Field id="phone" label="Contact" required>
-              <input id="phone" type="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Mobile number" className={inputClass} />
-            </Field>
-            <Field id="email" label="Email" required>
-              <input id="email" type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" className={inputClass} />
-            </Field>
-            <ProfileFields idPrefix="new" value={profile} onChange={setProfile} today={today} />
-          </Section>
-
-          <Section title="ID documents (optional)">
-            <PictureField id="document1" label="Document 1" file={document1} onChange={setDocument1} hint="PNG or JPEG, for example an ID card." />
-            <PictureField id="document2" label="Document 2" file={document2} onChange={setDocument2} hint="PNG or JPEG, for example the back of it." />
-          </Section>
-
-          {canEnrol ? (
-            <>
-              <Section title="Batch and fee">
-                <Field id="batch" label="Batch" required>
-                  <select id="batch" required value={batchId} onChange={(e) => chooseBatch(e.target.value)} className={inputClass}>
-                    <option value="">{batches ? "Select" : "Loading…"}</option>
-                    {batches?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-                  </select>
-                  {batches && !batches.length ? <p className="mt-1 text-xs">No batches yet. <Link href="/batches" className="font-semibold underline">Create a batch first</Link>.</p> : null}
-                </Field>
-                <Field id="instructor" label="Instructor" required={trainerChoices.length > 0}>
-                  <select id="instructor" value={instructorId} onChange={(e) => setInstructorId(e.target.value)} className={inputClass}>
-                    <option value="">{trainerChoices.length ? "Select" : "No instructors yet"}</option>
-                    {trainerChoices.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
-                  </select>
-                </Field>
-                {batch ? (
-                  <label className="flex min-h-11 items-center gap-3 text-sm sm:col-span-2">
-                    <input type="checkbox" className="size-5 shrink-0" checked={joinChat} onChange={(e) => setJoinChat(e.target.checked)} />
-                    Add to the group chat of {batch.name}
-                  </label>
-                ) : null}
-                <Field id="membership" label="Membership" required>
-                  <select id="membership" required value={planId} onChange={(e) => setPlanId(e.target.value)} className={inputClass}>
-                    <option value="">Select</option>
-                    {plans.map((p) => <option key={p.id} value={p.id}>{p.name}: {feeText(p.priceMinor, p.days, p.currency)}</option>)}
-                  </select>
-                  {(demo || serverPlans) && !plans.length ? <p className="mt-1 text-xs">No fee plans yet. Add a fee to the batch first.</p> : null}
-                </Field>
-                <Field id="cost" label="Membership cost">
-                  <output id="cost" className={`${inputClass} flex items-center tabular-nums`}>{plan ? formatMoneyMinor(cost, plan.currency) : "From the batch"}</output>
-                </Field>
-                <Field id="discount" label={`Discount (${currency}, optional)`}>
-                  <input id="discount" type="number" inputMode="decimal" min={0} step="0.01" value={discount} onChange={(e) => setDiscount(e.target.value)} className={inputClass} />
-                </Field>
-                {rupees(discount) > 0 ? (
-                  <div className="grid grid-cols-2 gap-3">
-                    <Field id="discount-mode" label="Discount applies" className={discountMode === "custom" ? "" : "col-span-2"}>
-                      <select id="discount-mode" value={discountMode} onChange={(e) => setDiscountMode(e.target.value as DiscountMode)} className={inputClass}>
-                        <option value="once">One time</option>
-                        <option value="always">Every time</option>
-                        <option value="custom">Custom</option>
-                      </select>
-                    </Field>
-                    {discountMode === "custom" ? (
-                      <Field id="discount-times" label="Number of payments">
-                        <WholeNumberInput id="discount-times" value={discountTimes} onValueChange={setDiscountTimes} className={inputClass} />
-                      </Field>
-                    ) : null}
-                  </div>
-                ) : <div className="hidden sm:block" />}
-                <Field id="admission" label={`Admission fee (${currency}, optional)`}>
-                  <input id="admission" type="number" inputMode="decimal" min={0} step="0.01" value={admission} onChange={(e) => setAdmission(e.target.value)} className={inputClass} />
-                </Field>
-                <Field id="total" label="Amount to be paid">
-                  <output id="total" className={`${inputClass} flex items-center text-base font-bold tabular-nums`}>{formatMoneyMinor(total, plan?.currency ?? currency)}</output>
-                </Field>
-                <Field id="joined" label="Member joining from" required>
-                  <input id="joined" type="date" required value={joined} onChange={(e) => setJoinedOn(e.target.value)} className={inputClass} />
-                </Field>
-                <Field id="expires" label="Expire on" required hint="Fees are still charged for each period of the membership.">
-                  <input id="expires" type="date" required min={joined} value={expires} onChange={(e) => setExpiresOn(e.target.value)} className={inputClass} />
-                </Field>
-              </Section>
-            </>
-          ) : null}
-
-          <Section title="Anything else">
-            <Field id="notes" label="Remark" className="sm:col-span-2">
-              <textarea id="notes" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Health issues, hearing difficulty or anything else to know" className={`${inputClass} py-2`} />
-            </Field>
-          </Section>
-
-          {!demo && user?.role === "owner" && (hasPhoneConflict || allowDuplicatePhone) ? (
-            <div className="space-y-2 rounded-md border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3 text-xs">
-              <label className="inline-flex items-center gap-2 font-medium">
-                <input type="checkbox" checked={allowDuplicatePhone} onChange={(e) => setAllowDuplicatePhone(e.target.checked)} />
-                <span>Another student has this number. Use it anyway.</span>
-              </label>
-              {allowDuplicatePhone ? (
-                <input aria-label="Duplicate phone override reason" required placeholder="Reason, for example a family's shared number" value={duplicatePhoneReason}
-                  onChange={(e) => setDuplicatePhoneReason(e.target.value)} className={inputClass} />
-              ) : null}
-            </div>
-          ) : null}
-
-          <NewStudentOptions value={choices} onChange={setChoices} skipGroupId={batch?.id} />
-
-          {error ? (
-            <p role="alert" className="rounded-lg border border-[var(--color-danger)]/35 bg-[var(--color-danger-bg)] p-2.5 text-xs font-medium text-[var(--color-danger-text)]">
-              {error}
+      <form className="@container" onSubmit={handleSubmit} noValidate onChange={() => setError(null)}>
+        <Card className="space-y-4">
+          <div className="space-y-0.5">
+            <CardTitle>Who is enrolling?</CardTitle>
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              Required fields are marked *. The student ID is generated automatically.
             </p>
-          ) : null}
+          </div>
 
-          <div className="flex flex-wrap justify-end gap-2">
-            <Button type="button" variant="secondary" allowOffline onClick={() => (onCancel ? onCancel() : router.push("/members"))}>
+          <div className="space-y-5">
+            {/* Core required details (matches v2 New enquiry compact 3-column grid) */}
+            <div role="group" aria-label="Student details" className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">
+              <FormField id="first-name" label="First name" required>
+                <input id="first-name" required autoComplete="off" value={firstName} onChange={(e) => setFirstName(e.target.value)} className={inputClass} />
+              </FormField>
+              <FormField id="last-name" label="Last name" required>
+                <input id="last-name" required autoComplete="off" value={lastName} onChange={(e) => setLastName(e.target.value)} className={inputClass} />
+              </FormField>
+              <FormField id="phone" label="Contact" required>
+                <input id="phone" type="tel" required autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Mobile number" className={inputClass} />
+              </FormField>
+              <FormField id="email" label="Email" required>
+                <input id="email" type="email" required autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="name@example.com" className={inputClass} />
+              </FormField>
+              <FormField id="new-gender" label="Gender" required>
+                <select id="new-gender" required value={profile.gender} onChange={(e) => setProfilePatch({ gender: e.target.value })} className={inputClass}>
+                  <option value="">Select</option>
+                  {GENDERS.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </FormField>
+              <FormField id="new-marital" label="Status" required>
+                <select id="new-marital" required value={profile.maritalStatus} onChange={(e) => setProfilePatch({ maritalStatus: e.target.value })} className={inputClass}>
+                  <option value="">Select</option>
+                  {MARITAL_STATUSES.map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                </select>
+              </FormField>
+            </div>
+
+            {canEnrol ? (
+              <div className="space-y-4 border-t border-[var(--color-border)] pt-5">
+                <h3 className="text-sm font-semibold text-[var(--color-text-primary)]">Batch &amp; fee</h3>
+                <div role="group" aria-label="Enrolment details" className="grid gap-4 @lg:grid-cols-2 @4xl:grid-cols-3">
+                  <FormField id="batch" label="Batch" required>
+                    <select id="batch" required value={batchId} onChange={(e) => chooseBatch(e.target.value)} className={inputClass}>
+                      <option value="">{batches ? "Select" : "Loading…"}</option>
+                      {batches?.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+                    </select>
+                    {batches && !batches.length ? <p className="mt-1 text-xs">No batches yet. <Link href="/batches" className="font-semibold underline">Create a batch first</Link>.</p> : null}
+                  </FormField>
+                  <FormField id="instructor" label="Instructor" required={trainerChoices.length > 0}>
+                    <select id="instructor" value={instructorId} onChange={(e) => setInstructorId(e.target.value)} className={inputClass}>
+                      <option value="">{trainerChoices.length ? "Select" : "No instructors yet"}</option>
+                      {trainerChoices.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}
+                    </select>
+                  </FormField>
+                  <FormField id="membership" label="Membership" required>
+                    <select id="membership" required value={planId} onChange={(e) => setPlanId(e.target.value)} className={inputClass}>
+                      <option value="">Select</option>
+                      {plans.map((p) => <option key={p.id} value={p.id}>{p.name}: {feeText(p.priceMinor, p.days, p.currency)}</option>)}
+                    </select>
+                    {(demo || serverPlans) && !plans.length ? <p className="mt-1 text-xs">No fee plans yet. Add a fee to the batch first.</p> : null}
+                  </FormField>
+                  <FormField id="joined" label="Member joining from" required>
+                    <input id="joined" type="date" required value={joined} onChange={(e) => setJoinedOn(e.target.value)} className={inputClass} />
+                  </FormField>
+                  <FormField id="expires" label="Expire on" required hint="Fees are still charged for each period of the membership.">
+                    <input id="expires" type="date" required min={joined} value={expires} onChange={(e) => setExpiresOn(e.target.value)} className={inputClass} />
+                  </FormField>
+                  <FormField id="total" label="Amount to be paid">
+                    <output id="total" className={`${inputClass} flex items-center justify-between gap-2 bg-[var(--color-bg-subtle)]/50 tabular-nums`}>
+                      <span className="text-base font-bold text-[var(--color-accent-text)]">{formatMoneyMinor(total, plan?.currency ?? currency)}</span>
+                      {plan && (off > 0 || admissionMinor > 0) ? (
+                        <span className="text-xs text-[var(--color-text-secondary)]">Base {formatMoneyMinor(cost, plan.currency)}</span>
+                      ) : null}
+                    </output>
+                    <output id="cost" className="sr-only">{plan ? formatMoneyMinor(cost, plan.currency) : "From the batch"}</output>
+                  </FormField>
+                  {batch ? (
+                    <label className="col-span-full flex min-h-10 items-center gap-2.5 text-sm">
+                      <input type="checkbox" className="size-4 shrink-0" checked={joinChat} onChange={(e) => setJoinChat(e.target.checked)} />
+                      Add to the group chat of {batch.name}
+                    </label>
+                  ) : null}
+                </div>
+
+                <OptionalSection
+                  title="Discount & admission fee"
+                  hint="Optional. Apply a fee discount or add a one-time admission charge."
+                  filled={hasDiscountOrAdmission}
+                >
+                  <FormField id="discount" label={`Discount (${currency})`}>
+                    <MoneyInput
+                      id="discount"
+                      value={discount}
+                      symbol={currency === "INR" ? "₹" : ""}
+                      onValueChange={setDiscount}
+                      className={inputClass}
+                    />
+                  </FormField>
+                  <FormField id="admission" label={`Admission fee (${currency})`}>
+                    <MoneyInput
+                      id="admission"
+                      value={admission}
+                      symbol={currency === "INR" ? "₹" : ""}
+                      onValueChange={setAdmission}
+                      className={inputClass}
+                    />
+                  </FormField>
+                  {rupees(discount) > 0 ? (
+                    <>
+                      <FormField id="discount-mode" label="Discount applies" className={discountMode === "custom" ? "" : FORM_WIDE}>
+                        <select id="discount-mode" value={discountMode} onChange={(e) => setDiscountMode(e.target.value as DiscountMode)} className={inputClass}>
+                          <option value="once">One time</option>
+                          <option value="always">Every time</option>
+                          <option value="custom">Custom</option>
+                        </select>
+                      </FormField>
+                      {discountMode === "custom" ? (
+                        <FormField id="discount-times" label="Number of payments">
+                          <WholeNumberInput id="discount-times" value={discountTimes} onValueChange={setDiscountTimes} className={inputClass} />
+                        </FormField>
+                      ) : null}
+                    </>
+                  ) : null}
+                </OptionalSection>
+              </div>
+            ) : null}
+
+            {/* Collapsible optional sections (exact v2 lead-new-screen.tsx pattern) */}
+            <h3 className="border-t border-[var(--color-border)] pt-5 text-sm font-semibold">Optional details</h3>
+            <div className="space-y-3">
+              <OptionalSection
+                title="Personal details"
+                hint="Optional. Date of birth and home address can be added later."
+                filled={hasPersonalDetails}
+              >
+                <FormField id="new-dob" label="Date of birth">
+                  <input id="new-dob" type="date" max={today} value={profile.dateOfBirth} onChange={(e) => setProfilePatch({ dateOfBirth: e.target.value })} className={inputClass} />
+                </FormField>
+                <FormField id="new-age" label="Age">
+                  <output id="new-age" className={`${inputClass} flex items-center bg-[var(--color-bg-subtle)]/50`}>{age === null ? "From date of birth" : `${age} years`}</output>
+                </FormField>
+                <FormField id="new-address" label="Address" className={FORM_WIDE}>
+                  <textarea id="new-address" rows={2} maxLength={500} value={profile.address} onChange={(e) => setProfilePatch({ address: e.target.value })} placeholder="House, street, area, city, PIN code" className={`${inputClass} py-2`} />
+                </FormField>
+              </OptionalSection>
+
+              <OptionalSection
+                title="Emergency contact"
+                hint="Optional. Whom to call if something happens at the studio."
+                filled={hasEmergencyContact}
+              >
+                <FormField id="new-emergency" label="Phone number">
+                  <input id="new-emergency" type="tel" maxLength={32} value={profile.emergencyContact} onChange={(e) => setProfilePatch({ emergencyContact: e.target.value })} placeholder="+919000000099" className={inputClass} />
+                </FormField>
+                {profile.emergencyContact.trim() ? (
+                  <FormField id="new-relation" label="Relation">
+                    <select id="new-relation" value={profile.emergencyRelation} onChange={(e) => setProfilePatch({ emergencyRelation: e.target.value })} className={inputClass}>
+                      <option value="">Select</option>
+                      {RELATIONS.map((relation) => <option key={relation} value={relation}>{relation}</option>)}
+                    </select>
+                  </FormField>
+                ) : null}
+              </OptionalSection>
+
+              <OptionalSection
+                title="Photo & ID documents"
+                hint="Optional. PNG or JPEG for profile photo and ID card copies."
+                filled={hasPictures}
+              >
+                <div className={FORM_WIDE}>
+                  <PictureField id="photo" label="Profile photo" file={photo} onChange={setPhoto} />
+                </div>
+                <PictureField id="document1" label="Document 1" file={document1} onChange={setDocument1} hint="For example the front of an ID card." />
+                <PictureField id="document2" label="Document 2" file={document2} onChange={setDocument2} hint="For example the back of it." />
+              </OptionalSection>
+
+              <OptionalSection
+                title="Remark"
+                hint="Optional. Health issues, hearing difficulty, or anything else to know."
+                filled={hasNotes}
+              >
+                <FormField id="notes" label="Notes" className={FORM_WIDE}>
+                  <textarea id="notes" rows={2} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Health issues, hearing difficulty or anything else to know" className={`${inputClass} py-2`} />
+                </FormField>
+              </OptionalSection>
+
+              <NewStudentOptions value={choices} onChange={setChoices} skipGroupId={batch?.id} />
+            </div>
+
+            {!demo && user?.role === "owner" && (hasPhoneConflict || allowDuplicatePhone) ? (
+              <div className="space-y-2 rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-subtle)] p-3 text-xs">
+                <label className="inline-flex items-center gap-2 font-medium">
+                  <input type="checkbox" checked={allowDuplicatePhone} onChange={(e) => setAllowDuplicatePhone(e.target.checked)} />
+                  <span>Another student has this number. Use it anyway.</span>
+                </label>
+                {allowDuplicatePhone ? (
+                  <input aria-label="Duplicate phone override reason" required placeholder="Reason, for example a family's shared number" value={duplicatePhoneReason}
+                    onChange={(e) => setDuplicatePhoneReason(e.target.value)} className={inputClass} />
+                ) : null}
+              </div>
+            ) : null}
+          </div>
+
+          <Notice tone="error">{error}</Notice>
+
+          <div className="flex flex-wrap justify-end gap-2 border-t border-[var(--color-border)] pt-4">
+            <Button type="button" variant="ghost" allowOffline disabled={submitting} onClick={() => (onCancel ? onCancel() : router.push("/members"))}>
               Cancel
             </Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? "Creating..." : "Create student"}
+            <Button type="submit" loading={submitting}>
+              Create student
             </Button>
           </div>
-        </form>
-      </Card>
+        </Card>
+      </form>
 
       {created?.invoice ? (
         <CollectPaymentDialog
@@ -580,7 +686,7 @@ export function MemberAddWorkspace({
         className={
           hasPhoneConflict
             ? "space-y-3 border-[var(--color-warning)]/60 bg-[var(--color-warning)]/5"
-            : "space-y-3"
+            : "space-y-2.5"
         }
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -605,12 +711,12 @@ export function MemberAddWorkspace({
                   ? <>Draft name: <strong className="text-[var(--color-text-primary)]">{typedFullName}</strong>{typedPhone ? ` · ${typedPhone}` : ""}</>
                   : typedPhone
                     ? <>Draft contact: <strong className="text-[var(--color-text-primary)]">{typedPhone}</strong></>
-                    : "Start typing a student name, phone, or email above to screen existing profiles."}
+                    : "Students of this branch are compared by name, phone, and email as you type."}
               </p>
             </div>
           </div>
           {checkingDupes ? (
-            <span className="text-xs font-medium text-[var(--color-text-secondary)]">Checking branch records…</span>
+            <span className="text-xs font-medium text-[var(--color-text-secondary)]">Checking…</span>
           ) : hasAnyDraftInput ? (
             <span className="inline-flex items-center gap-1 rounded-full border border-[var(--color-border)] bg-[var(--color-bg-surface)] px-2.5 py-0.5 text-xs font-medium">
               {matches.length > 0 ? (
@@ -621,7 +727,7 @@ export function MemberAddWorkspace({
               ) : (
                 <>
                   <CheckCircle2 className="h-3.5 w-3.5 text-[var(--color-success-text)]" aria-hidden="true" />
-                  <span>No duplicate found</span>
+                  <span>No match</span>
                 </>
               )}
             </span>
@@ -630,9 +736,9 @@ export function MemberAddWorkspace({
 
         {hasAnyDraftInput ? (
           matches.length > 0 ? (
-            <div className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
+            <ul className="divide-y divide-[var(--color-border)] rounded-xl border border-[var(--color-border)] bg-[var(--color-bg-surface)]">
               {matches.map((match) => (
-                <div
+                <li
                   key={match.id}
                   className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 text-sm"
                 >
@@ -641,7 +747,7 @@ export function MemberAddWorkspace({
                       <span className="font-semibold text-[var(--color-text-primary)]">
                         {match.displayName}
                       </span>
-                      <span className="font-mono text-xs text-[var(--color-text-secondary)]">
+                      <span className="text-xs text-[var(--color-text-secondary)] tabular-nums">
                         {match.memberCode}
                       </span>
                       <MemberStatusBadge status={match.accessStatus} />
@@ -689,12 +795,12 @@ export function MemberAddWorkspace({
                       </>
                     )}
                   </div>
-                </div>
+                </li>
               ))}
-            </div>
+            </ul>
           ) : !checkingDupes ? (
-            <p className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg-subtle)] px-3.5 py-2.5 text-xs text-[var(--color-text-secondary)]">
-              No existing students matched <strong>{typedFullName || typedPhone || typedEmail}</strong>. You can safely register this student.
+            <p className="text-xs text-[var(--color-text-secondary)]">
+              No student of this branch matched <strong>{typedFullName || typedPhone || typedEmail}</strong>.
             </p>
           ) : null
         ) : null}

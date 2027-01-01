@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FormSheet } from "@/components/ui/form-sheet";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Notice } from "@/components/ui/notice";
 import { RequiredMark } from "@/components/ui/required-mark";
 import { SkeletonLines } from "@/components/ui/skeleton";
@@ -145,43 +146,52 @@ function ServerInvoiceDetailView({ id }: { id: string }) {
       <Notice tone="error">{error}</Notice>
       <Toast onClose={() => setToast(null)}>{toast}</Toast>
 
-      <div className="stat-strip grid-cols-1 sm:grid-cols-3">
-        <SummaryCard label="Total" value={formatMoneyMinor(inv.totalMinor, inv.currency)} />
-        <SummaryCard label="Net allocated" value={formatMoneyMinor(inv.allocatedMinor, inv.currency)} tone="success" />
-        <SummaryCard
-          label="Outstanding"
-          value={formatMoneyMinor(inv.outstandingMinor, inv.currency)}
-          tone={inv.outstandingMinor > 0 ? "warning" : "neutral"}
-        />
-      </div>
+      <div className="invoice-document space-y-6">
+        <div className="hidden border-b border-[var(--color-border)] pb-3 print:block">
+          <p className="text-lg font-semibold">{inv.number}</p>
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            Issue {inv.issueDate} · Due {inv.dueDate} · Status {inv.status.replaceAll("_", " ")}
+          </p>
+        </div>
 
-      {canPay ? <PaymentLinkCard invoice={inv} onPaid={() => void refresh()} /> : null}
+        <div className="stat-strip grid-cols-1 sm:grid-cols-3">
+          <SummaryCard label="Total" value={formatMoneyMinor(inv.totalMinor, inv.currency)} />
+          <SummaryCard label="Net allocated" value={formatMoneyMinor(inv.allocatedMinor, inv.currency)} tone="success" />
+          <SummaryCard
+            label="Outstanding"
+            value={formatMoneyMinor(inv.outstandingMinor, inv.currency)}
+            tone={inv.outstandingMinor > 0 ? "warning" : "neutral"}
+          />
+        </div>
 
-      <Card className="space-y-3">
-        <CardTitle>Lines &amp; Totals</CardTitle>
-        <TableRegion label="Invoice line items">
-          <table className="data-table w-full text-left text-sm">
-            <thead>
-              <tr>
-                <th>Description</th>
-                <th className="text-right">Qty</th>
-                <th className="text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {inv.lines.map((line) => (
-                <tr key={line.id} className="stack-row">
-                  <td className="cell-primary py-2.5">{line.description}</td>
-                  <td data-label="Qty" className="py-2.5 tabular-nums sm:text-right">{line.quantity}</td>
-                  <td data-label="Amount" className="py-2.5 font-medium tabular-nums sm:text-right">
-                    {formatMoneyMinor(line.amountMinor, inv.currency)}
-                  </td>
+        {canPay ? <div className="no-print"><PaymentLinkCard invoice={inv} onPaid={() => void refresh()} /></div> : null}
+
+        <Card className="space-y-3">
+          <CardTitle>Lines &amp; Totals</CardTitle>
+          <TableRegion label="Invoice line items">
+            <table className="data-table w-full text-left text-sm">
+              <thead>
+                <tr>
+                  <th>Description</th>
+                  <th className="text-right">Qty</th>
+                  <th className="text-right">Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableRegion>
-      </Card>
+              </thead>
+              <tbody>
+                {inv.lines.map((line) => (
+                  <tr key={line.id} className="stack-row">
+                    <td className="cell-primary py-2.5">{line.description}</td>
+                    <td data-label="Qty" className="py-2.5 tabular-nums sm:text-right">{line.quantity}</td>
+                    <td data-label="Amount" className="py-2.5 font-medium tabular-nums sm:text-right">
+                      {formatMoneyMinor(line.amountMinor, inv.currency)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableRegion>
+        </Card>
+      </div>
 
       {canPay ? (
         <FormSheet
@@ -229,15 +239,12 @@ function ServerInvoiceDetailView({ id }: { id: string }) {
               <label htmlFor="inv-pay-amt" className="mb-1 block text-xs font-medium">
                 Amount ({inv.currency}) <RequiredMark />
               </label>
-              <input
+              <MoneyInput
                 id="inv-pay-amt"
-                type="number"
-                step="0.01"
-                min="0.01"
                 required
+                symbol={inv.currency === "INR" ? "₹" : ""}
                 value={payMajor}
-                onChange={(e) => setPayMajor(e.target.value)}
-                className="field tabular-nums"
+                onValueChange={setPayMajor}
               />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -363,45 +370,56 @@ function DemoInvoiceDetailView({ id }: { id: string }) {
       <Notice tone="error">{error}</Notice>
       <Toast onClose={() => setToast(null)}>{toast}</Toast>
 
-      <div className="stat-strip grid-cols-1 sm:grid-cols-3">
-        <SummaryCard label="Total" value={formatMoneyMinor(inv.totalMinor, inv.currency)} />
-        <SummaryCard label="Net allocated" value={formatMoneyMinor(allocated, inv.currency)} tone="success" />
-        <SummaryCard
-          label="Outstanding"
-          value={formatMoneyMinor(outstanding, inv.currency)}
-          tone={outstanding > 0 ? "warning" : "neutral"}
-        />
-      </div>
+      <div className="invoice-document space-y-6">
+        <div className="hidden border-b border-[var(--color-border)] pb-3 print:block">
+          <p className="text-lg font-semibold">{inv.number}</p>
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            {member ? `${member.firstName} ${member.lastName}` : inv.memberId} · Issue {inv.issueDate} · Due {inv.dueDate}
+          </p>
+        </div>
 
-      {inv.status !== "void" && outstanding > 0 ? (
-        <PaymentLinkCard invoice={{ id: inv.id, number: inv.number, outstandingMinor: outstanding, currency: inv.currency }} onPaid={() => {}} />
-      ) : null}
+        <div className="stat-strip grid-cols-1 sm:grid-cols-3">
+          <SummaryCard label="Total" value={formatMoneyMinor(inv.totalMinor, inv.currency)} />
+          <SummaryCard label="Net allocated" value={formatMoneyMinor(allocated, inv.currency)} tone="success" />
+          <SummaryCard
+            label="Outstanding"
+            value={formatMoneyMinor(outstanding, inv.currency)}
+            tone={outstanding > 0 ? "warning" : "neutral"}
+          />
+        </div>
 
-      <Card className="space-y-3">
-        <CardTitle>Lines &amp; Totals</CardTitle>
-        <TableRegion label="Invoice line items">
-          <table className="data-table w-full text-left text-sm">
-            <thead>
-              <tr>
-                <th>Description</th>
-                <th className="text-right">Qty</th>
-                <th className="text-right">Amount</th>
-              </tr>
-            </thead>
-            <tbody>
-              {inv.lines.map((line) => (
-                <tr key={line.id} className="stack-row">
-                  <td className="cell-primary py-2.5">{line.description}</td>
-                  <td data-label="Qty" className="py-2.5 tabular-nums sm:text-right">{line.quantity}</td>
-                  <td data-label="Amount" className="py-2.5 font-medium tabular-nums sm:text-right">
-                    {formatMoneyMinor(line.amountMinor, inv.currency)}
-                  </td>
+        {inv.status !== "void" && outstanding > 0 ? (
+          <div className="no-print">
+            <PaymentLinkCard invoice={{ id: inv.id, number: inv.number, outstandingMinor: outstanding, currency: inv.currency }} onPaid={() => {}} />
+          </div>
+        ) : null}
+
+        <Card className="space-y-3">
+          <CardTitle>Lines &amp; Totals</CardTitle>
+          <TableRegion label="Invoice line items">
+            <table className="data-table w-full text-left text-sm">
+              <thead>
+                <tr>
+                  <th>Description</th>
+                  <th className="text-right">Qty</th>
+                  <th className="text-right">Amount</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableRegion>
-      </Card>
+              </thead>
+              <tbody>
+                {inv.lines.map((line) => (
+                  <tr key={line.id} className="stack-row">
+                    <td className="cell-primary py-2.5">{line.description}</td>
+                    <td data-label="Qty" className="py-2.5 tabular-nums sm:text-right">{line.quantity}</td>
+                    <td data-label="Amount" className="py-2.5 font-medium tabular-nums sm:text-right">
+                      {formatMoneyMinor(line.amountMinor, inv.currency)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </TableRegion>
+        </Card>
+      </div>
 
       {inv.status !== "void" && outstanding > 0 ? (
         <FormSheet
@@ -439,15 +457,12 @@ function DemoInvoiceDetailView({ id }: { id: string }) {
               <label htmlFor="demo-inv-pay-amt" className="mb-1 block text-xs font-medium">
                 Amount ({inv.currency}) <RequiredMark />
               </label>
-              <input
+              <MoneyInput
                 id="demo-inv-pay-amt"
-                type="number"
-                step="0.01"
-                min="0.01"
                 required
+                symbol={inv.currency === "INR" ? "₹" : ""}
                 value={payMajor}
-                onChange={(e) => setPayMajor(e.target.value)}
-                className="field tabular-nums"
+                onValueChange={setPayMajor}
               />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">

@@ -5,10 +5,12 @@ import { Layers, Plus } from "lucide-react";
 import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { EditModeSwitch, useEditMode } from "@/components/ui/edit-mode";
 import { EmptyState } from "@/components/ui/empty-state";
 import { FormSheet } from "@/components/ui/form-sheet";
 import { ListFooter, useShownRows } from "@/components/ui/list-footer";
+import { MoneyInput } from "@/components/ui/money-input";
 import { Notice } from "@/components/ui/notice";
 import { RequiredMark } from "@/components/ui/required-mark";
 import { SegmentedControl } from "@/components/ui/segmented-control";
@@ -93,9 +95,10 @@ function PlansViewBody({
   const [submitting, setSubmitting] = useState(false);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<PlanDisplayItem | null>(null);
 
   const editing = canManage && editMode.on;
-  const activeLayout: PlansLayout = editing ? "cards" : layout;
+  const activeLayout: PlansLayout = layout;
   const { rows: visiblePlans, footer } = useShownRows(plans, Math.max(1, planView.pageSize));
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -182,6 +185,7 @@ function PlansViewBody({
                   <th>Status</th>
                   {!planView.hiddenColumns.includes("freezeRule") ? <th className="cell-wide">Version &amp; freeze</th> : null}
                   <th className="text-right">Price</th>
+                  {editing ? <th className="text-right">Actions</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -208,6 +212,33 @@ function PlansViewBody({
                         ? `${formatMoneyMinor(plan.current.priceMinor, plan.current.currency)} / ${plan.current.durationDays}d`
                         : "—"}
                     </td>
+                    {editing ? (
+                      <td data-label="Actions" className="cell-action text-right whitespace-nowrap">
+                        {plan.active && plan.current ? (
+                          <div className="inline-flex flex-wrap justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              size="sm"
+                              onClick={() => {
+                                const current = plan.current!;
+                                setErrorMsg(null);
+                                void onNewVersion(plan, current)
+                                  .then(() => setToastMsg(`Created immutable v${current.versionNo + 1} for ${plan.name}.`))
+                                  .catch((err) => setErrorMsg(err instanceof Error ? err.message : "Failed."));
+                              }}
+                            >
+                              +100 {plan.current.currency}
+                            </Button>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setArchiveTarget(plan)}>
+                              Archive
+                            </Button>
+                          </div>
+                        ) : (
+                          <span className="text-xs text-[var(--color-text-secondary)]">—</span>
+                        )}
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -262,17 +293,7 @@ function PlansViewBody({
                       >
                         +100 {current.currency} new version
                       </Button>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => {
-                          setErrorMsg(null);
-                          void onArchive(plan)
-                            .then(() => setToastMsg(`Archived ${plan.name}.`))
-                            .catch((err) => setErrorMsg(err instanceof Error ? err.message : "Archive failed."));
-                        }}
-                      >
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setArchiveTarget(plan)}>
                         Archive
                       </Button>
                     </div>
@@ -339,14 +360,12 @@ function PlansViewBody({
                 <label htmlFor="plan-price" className="mb-1 block text-xs font-medium">
                   Price ({currency}) <RequiredMark />
                 </label>
-                <input
+                <MoneyInput
                   id="plan-price"
                   aria-label={`Price ${currency}`}
-                  type="number"
-                  min={0}
+                  symbol={currency === "INR" ? "₹" : ""}
                   value={priceRupees}
-                  onChange={(e) => setPriceRupees(e.target.value)}
-                  className="field w-full tabular-nums"
+                  onValueChange={setPriceRupees}
                 />
               </div>
             </div>
@@ -374,6 +393,26 @@ function PlansViewBody({
           </form>
         </FormSheet>
       ) : null}
+
+      <ConfirmDialog
+        open={Boolean(archiveTarget)}
+        onOpenChange={(open) => {
+          if (!open) setArchiveTarget(null);
+        }}
+        title="Archive fee plan?"
+        description={archiveTarget ? `Archive "${archiveTarget.name}"?` : ""}
+        consequence="Past invoices and active enrolments stay intact, but new students cannot pick this plan."
+        confirmLabel="Archive plan"
+        onConfirm={() => {
+          if (!archiveTarget) return;
+          const target = archiveTarget;
+          setArchiveTarget(null);
+          setErrorMsg(null);
+          void onArchive(target)
+            .then(() => setToastMsg(`Archived ${target.name}.`))
+            .catch((err) => setErrorMsg(err instanceof Error ? err.message : "Archive failed."));
+        }}
+      />
 
       <Toast onClose={() => setToastMsg(null)}>{toastMsg}</Toast>
     </div>

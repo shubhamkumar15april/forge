@@ -28,6 +28,12 @@ export function AuthLayout({
 
   return (
     <div className="flex min-h-screen flex-col text-[var(--color-text-primary)]">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:border focus:border-[var(--color-accent)] focus:bg-[var(--color-bg-surface)] focus:px-4 focus:py-2.5 focus:text-sm focus:font-semibold focus:text-[var(--color-text-primary)] focus:shadow-lg"
+      >
+        Skip to main content
+      </a>
       {!online ? (
         <div
           role="alert"
@@ -71,7 +77,7 @@ export function AuthLayout({
         </div>
       </header>
 
-      <main className="mx-auto flex w-full min-w-0 max-w-5xl flex-1 flex-col justify-center px-4 py-8 sm:px-6">
+      <main id="main-content" tabIndex={-1} className="mx-auto flex w-full min-w-0 max-w-5xl flex-1 flex-col justify-center px-4 py-8 outline-none sm:px-6">
         {children}
       </main>
 

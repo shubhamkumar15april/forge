@@ -5,6 +5,8 @@ import { useSearchParams } from "next/navigation";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Notice } from "@/components/ui/notice";
+import { SkeletonLines } from "@/components/ui/skeleton";
 import { ChatStudents } from "@/components/chat/chat-students";
 import { DemoThread, LiveThread } from "@/components/chat/thread";
 import { useChatApi, type ChatGroup } from "@/lib/chat/admin-api";
@@ -67,8 +69,12 @@ function Chat() {
   return (
     <div className="space-y-4">
       <PageHeader title="Group Chat" subtitle="One group for every batch, one for the whole academy, and any you make" />
-      {error ? <p role="alert" className="rounded-lg bg-[var(--color-danger-bg)] p-3 text-sm text-[var(--color-danger-text)]">{error}</p> : null}
-      {!available ? <p role="status" className="rounded-lg bg-[var(--color-warning-bg)] p-3 text-sm text-[var(--color-warning-text)]">Messages only work on the live academy site. You can still choose who is in each group here.</p> : null}
+      <Notice tone="error">{error}</Notice>
+      {!available ? (
+        <Notice tone="warning">
+          Messages only work on the live academy site. You can still choose who is in each group here.
+        </Notice>
+      ) : null}
       <div className="grid gap-4 lg:grid-cols-[minmax(0,260px)_minmax(0,1fr)]">
         <Card className={`h-fit p-2 ${group ? "hidden lg:block" : ""}`}>
           {canManage && !api.demo ? (name === null ? (
@@ -77,7 +83,7 @@ function Chat() {
             <form className="mb-2 space-y-2 p-1" onSubmit={create}>
               <label className="block text-sm font-medium">Group name
                 <input autoFocus maxLength={60} value={name} onChange={(e) => setName(e.target.value)}
-                  className="mt-1 min-h-11 w-full rounded-md border border-[var(--color-border)] bg-transparent px-3 text-sm" />
+                  className="field mt-1" />
               </label>
               <div className="flex gap-2">
                 <Button type="submit" size="sm" disabled={!name.trim()} loading={busy}>Create group</Button>
@@ -85,7 +91,7 @@ function Chat() {
               </div>
             </form>
           )) : null}
-          {!groups ? <p className="p-2 text-sm text-[var(--color-text-secondary)]">Loading groups…</p>
+          {!groups ? <div className="p-2"><SkeletonLines label="chat groups" lines={4} /></div>
             : !groups.length ? <p className="p-2 text-sm text-[var(--color-text-secondary)]">No groups yet. Every batch you create gets one.</p> : (
               <ul aria-label="Groups">
                 {groups.map((item) => (
@@ -137,7 +143,7 @@ function Chat() {
 
 export default function ChatPage() {
   return (
-    <Suspense fallback={<p className="text-sm text-[var(--color-text-secondary)]">Loading group chats...</p>}>
+    <Suspense fallback={<SkeletonLines label="group chats" lines={4} />}>
       <Chat />
     </Suspense>
   );

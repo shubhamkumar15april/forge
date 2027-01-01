@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { RoleAssignment } from "@/components/accounts/role-assignment";
 import { roleLabel } from "@/lib/wording";
@@ -11,6 +11,7 @@ import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { SortableTh, useTableSort } from "@/components/ui/data-table-tools";
 import { EmptyState, NoMatches } from "@/components/ui/empty-state";
 import { FilterBar, SearchField } from "@/components/ui/filter-bar";
 import { FormSheet } from "@/components/ui/form-sheet";
@@ -18,6 +19,7 @@ import { ListFooter } from "@/components/ui/list-footer";
 import { Notice } from "@/components/ui/notice";
 import { RequiredMark } from "@/components/ui/required-mark";
 import { SegmentedControl } from "@/components/ui/segmented-control";
+import { SkeletonRows } from "@/components/ui/skeleton";
 import { TableRegion } from "@/components/ui/table-region";
 import { Toast } from "@/components/ui/toast";
 import { Plus } from "lucide-react";
@@ -58,6 +60,7 @@ export default function AccountsPage() {
   const accView = prefs.views.accounts;
   const [users, setUsers] = useState<UserRow[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -99,6 +102,16 @@ export default function AccountsPage() {
     () => new Map(branches.map((b) => [b.id, b.name])),
     [branches],
   );
+
+  const userAccessors = useMemo(
+    () => ({
+      name: (u: UserRow) => u.displayName,
+      role: (u: UserRow) => roleLabel(u.role),
+      status: (u: UserRow) => u.status,
+    }),
+    [],
+  );
+  const { sort: userSort, toggleSort: toggleUserSort, sortedRows: sortedUsers } = useTableSort(users, userAccessors);
 
   useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 250);
@@ -148,7 +161,10 @@ export default function AccountsPage() {
           setUsers(data.items);
           setNextCursor(data.nextCursor ?? null);
         })
-        .catch(() => {});
+        .catch(() => {})
+        .finally(() => {
+          if (active) setLoading(false);
+        });
     }
     return () => {
       active = false;
@@ -430,7 +446,9 @@ export default function AccountsPage() {
           <CardTitle>{scopeAll ? "All organization users" : "Branch users"}</CardTitle>
           <p className="text-xs text-[var(--color-text-secondary)]">Showing {users.length} account(s)</p>
         </div>
-        {displayedUsers.length === 0 ? (
+        {loading && users.length === 0 ? (
+          <SkeletonRows label="staff and student accounts" rows={6} avatar />
+        ) : displayedUsers.length === 0 ? (
           <NoMatches
             what="accounts"
             active={filtersActive}
@@ -443,17 +461,21 @@ export default function AccountsPage() {
             <table className="data-table w-full text-left text-sm">
               <thead>
                 <tr>
-                  <th>User</th>
-                  {showRole ? <th>Role</th> : null}
+                  <SortableTh column="name" label="User" sort={userSort} onToggle={toggleUserSort} className="col-sticky" />
+                  {showRole ? (
+                    <SortableTh column="role" label="Role" sort={userSort} onToggle={toggleUserSort} />
+                  ) : null}
                   {showBranches ? <th>Branches</th> : null}
-                  {showStatus ? <th>Status</th> : null}
+                  {showStatus ? (
+                    <SortableTh column="status" label="Status" sort={userSort} onToggle={toggleUserSort} />
+                  ) : null}
                   {showActions ? <th className="text-right">Actions</th> : null}
                 </tr>
               </thead>
               <tbody>
-                {displayedUsers.map((u) => (
+                {sortedUsers.map((u) => (
                   <tr key={u.id} className="stack-row">
-                    <td className={`cell-primary ${cellPad}`}>
+                    <td className={`cell-primary col-sticky ${cellPad}`}>
                       <div className="flex items-center gap-2.5">
                         <Avatar name={u.displayName} />
                         <div className="min-w-0">

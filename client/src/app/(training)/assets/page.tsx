@@ -5,7 +5,6 @@ import { PageHeader } from "@/components/layout/page-header";
 import { Card, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { EditableArea, EditModeSwitch, useEditMode } from "@/components/ui/edit-mode";
 import { EmptyState, NoMatches } from "@/components/ui/empty-state";
 import { FilterBar, FilterSelect, SearchField } from "@/components/ui/filter-bar";
 import { FormSheet } from "@/components/ui/form-sheet";
@@ -79,7 +78,6 @@ export default function AssetsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
-  const editMode = useEditMode(false);
 
   const canManage = can(user, "equipment.manage");
 
@@ -258,7 +256,7 @@ export default function AssetsPage() {
 
   const showLocation = !astView.hiddenColumns.includes("location");
   const showStatus = !astView.hiddenColumns.includes("status");
-  const showActions = canManage && editMode.on && !astView.hiddenColumns.includes("actions");
+  const showActions = canManage && !astView.hiddenColumns.includes("actions");
   const cellPad = astView.density === "compact" ? "py-1.5" : "py-2.5";
   const filtersActive = Boolean(query || viewFilter !== "all");
   const clearFilters = () => {
@@ -274,7 +272,6 @@ export default function AssetsPage() {
         actions={
           canManage ? (
             <div className="flex flex-wrap items-center gap-2">
-              <EditModeSwitch mode={editMode} label="Edit status" />
               <Button type="button" variant="secondary" onClick={() => { setTaskSheetError(null); setTaskSheetOpen(true); }}>
                 <Wrench className="h-4 w-4" aria-hidden="true" />
                 <span>Schedule maintenance</span>
@@ -368,7 +365,7 @@ export default function AssetsPage() {
                     ) : null}
                     {showActions ? (
                       <td data-label="Actions" className={`${cellPad} sm:text-right`}>
-                        <EditableArea mode={editMode} className="inline-flex flex-wrap justify-end gap-2">
+                        <div className="inline-flex flex-wrap justify-end gap-2">
                           {a.status !== "out_of_service" ? (
                             <Button type="button" size="sm" variant="danger" onClick={() => void handleToggleAssetStatus(a, "out_of_service")}>
                               Mark out of service
@@ -378,7 +375,7 @@ export default function AssetsPage() {
                               Return to service
                             </Button>
                           )}
-                        </EditableArea>
+                        </div>
                       </td>
                     ) : null}
                   </tr>

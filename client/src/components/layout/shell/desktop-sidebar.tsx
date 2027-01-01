@@ -16,17 +16,30 @@ export function DesktopSidebar({
   homeHref,
   online,
   demo,
+  alertsSyncedAt,
+  alertsFailed,
 }: {
   pathname: string;
   actor: NavActor | null | undefined;
   homeHref: string;
   online: boolean;
   demo: boolean;
+  alertsSyncedAt?: string | null;
+  alertsFailed?: boolean;
 }) {
   const { brand } = useBrand();
   const { prefs, updatePrefs } = useCustomization();
   const collapsed = Boolean(prefs.nav.sidebarCollapsed);
   const resolvedTagline = prefs.brandTagline.trim() || brand.tagline;
+  const syncTitle = demo
+    ? "Local demo · no real data saved"
+    : !online
+      ? "Offline · Server"
+      : alertsFailed
+        ? "Online · Alert sync unavailable"
+        : alertsSyncedAt
+          ? `Online · Alerts synced ${alertsSyncedAt}`
+          : "Online · Server";
 
   return (
     <aside
@@ -84,19 +97,27 @@ export function DesktopSidebar({
       <div className={cn("mt-3 border-t border-[var(--color-border)] pt-3", collapsed ? "flex justify-center px-1" : "px-2")}>
         {collapsed ? (
           <span
-            title={demo ? "Local demo · no real data saved" : online ? "Online · Server" : "Offline · Server"}
-            className={cn("h-2 w-2 rounded-full", online ? "bg-[var(--color-success)]" : "bg-[var(--color-danger)]")}
+            title={syncTitle}
+            className={cn(
+              "h-2 w-2 rounded-full",
+              !online ? "bg-[var(--color-danger)]" : alertsFailed ? "bg-[var(--color-warning)]" : "bg-[var(--color-success)]",
+            )}
           />
         ) : (
-          <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]">
+          <div className="flex items-center justify-between text-xs text-[var(--color-text-secondary)]" title={syncTitle}>
             <span className="inline-flex items-center gap-1.5">
               <span
-                className={cn("h-1.5 w-1.5 rounded-full", online ? "bg-[var(--color-success)]" : "bg-[var(--color-danger)]")}
+                className={cn(
+                  "h-1.5 w-1.5 rounded-full",
+                  !online ? "bg-[var(--color-danger)]" : alertsFailed ? "bg-[var(--color-warning)]" : "bg-[var(--color-success)]",
+                )}
                 aria-hidden="true"
               />
-              <span>{demo ? "Local demo" : online ? "Online" : "Offline"}</span>
+              <span>{demo ? "Local demo" : online ? (alertsFailed ? "Sync paused" : "Online") : "Offline"}</span>
             </span>
-            <span className="font-mono text-xs">{demo ? "Sandbox" : "Server"}</span>
+            <span className="font-mono text-xs tabular-nums">
+              {demo ? "Sandbox" : alertsSyncedAt ? alertsSyncedAt : "Server"}
+            </span>
           </div>
         )}
       </div>
